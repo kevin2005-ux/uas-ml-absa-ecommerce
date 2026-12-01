@@ -424,32 +424,22 @@ Evaluasi *baseline* menggunakan **5-Fold Stratified Cross-Validation** pada **Da
 
 #### 6.2.3 Implementasi (Ringkas)  **[M]**
 ```python
-from sklearn.model_selection import KFold
+from sklearn.model_selection import KFold, ParameterSampler
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.multioutput import ClassifierChain
 from lightgbm import LGBMClassifier
 
-# 1. Evaluasi 5-Fold Cross-Validation pada data train (fit TF-IDF & bobot kelas per fold)
+# 1. Pencarian kandidat parameter (ParameterSampler, n_iter=3) & evaluasi 5-Fold CV
 kf = KFold(n_splits=5, shuffle=True, random_state=42)
 for fold, (tr_idx, va_idx) in enumerate(kf.split(X_tr_raw), start=1):
-    vec_fold = TfidfVectorizer(ngram_range=(1, 2), max_features=10000)
-    X_f_tr_vec = vec_fold.fit_transform(X_tr_raw.iloc[tr_idx])
-    X_f_va_vec = vec_fold.transform(X_tr_raw.iloc[va_idx])
+    vec_f = TfidfVectorizer(ngram_range=(1, 2), max_features=10000)
+    X_f_tr_vec = vec_f.fit_transform(X_tr_raw.iloc[tr_idx])
+    X_f_va_vec = vec_f.transform(X_tr_raw.iloc[va_idx])
 
-    cw_fold = compute_smoothed_weights(y_tr_arr[tr_idx])
-    base_lgb = LGBMClassifier(
-        n_estimators=200,
-        learning_rate=0.1,
-        num_leaves=15,
-        min_child_samples=5,
-        class_weight=cw_fold,
-        random_state=42,
-        n_jobs=-1,
-        verbose=-1,
-    )
-    chain_fold = ClassifierChain(base_lgb, order="random", random_state=42)
-    chain_fold.fit(X_f_tr_vec, y_tr_arr[tr_idx])
-    y_f_pred = chain_fold.predict(X_f_va_vec)
+    cw_f = compute_smoothed_weights(y_tr_arr[tr_idx])
+    chain_f = build_lgb_chain(best_params, cw_f)
+    chain_f.fit(X_f_tr_vec, y_tr_arr[tr_idx])
+    y_f_pred = chain_f.predict(X_f_va_vec)
 
 # 2. Fit penuh pada data train & evaluasi pada test set (20% hold-out)
 tfidf_full = TfidfVectorizer(ngram_range=(1, 2), max_features=10000)
@@ -457,22 +447,9 @@ X_tr_full_vec = tfidf_full.fit_transform(X_tr_raw)
 X_te_full_vec = tfidf_full.transform(X_te_raw)
 
 cw_full = compute_smoothed_weights(y_tr_arr)
-advanced_model_kf = ClassifierChain(
-    LGBMClassifier(
-        n_estimators=200,
-        learning_rate=0.1,
-        num_leaves=15,
-        min_child_samples=5,
-        class_weight=cw_full,
-        random_state=42,
-        n_jobs=-1,
-        verbose=-1,
-    ),
-    order="random",
-    random_state=42,
-)
-advanced_model_kf.fit(X_tr_full_vec, y_tr_arr)
-y_te_pred = advanced_model_kf.predict(X_te_full_vec)
+best_advanced_model = build_lgb_chain(best_params, cw_full)
+best_advanced_model.fit(X_tr_full_vec, y_tr_arr)
+y_te_pred = best_advanced_model.predict(X_te_full_vec)
 ```
 
 #### 6.2.4 Optimization: Hyperparameter Tuning  **[O]**
@@ -480,35 +457,42 @@ y_te_pred = advanced_model_kf.predict(X_te_full_vec)
 **Parameter yang digunakan:**
 ```
 [Tuliskan parameter penting, contoh:]
-- n_estimators: 200 (model awal) / 200 (hasil tuning)
-- max_depth: 0.1 (hasil tuning)
-- num_leaves: 15 (hasil tuning)
-- min_child_samples: 3 (model awal) / 5 (hasil tuning)
+- n_estimators: 200 (sebelum tuning) / 100 (hasil tuning)
+- max_depth: 0.05 (sebelum tuning) / 0.05 (hasil tuning)
+- num_leaves: 31 (sebelum tuning) / 15 (hasil tuning)
+- min_child_samples: 3 (sebelum tuning) / 3 (hasil tuning)
 - class_weight: bobot terukur (smoothed_weights berbasis akar kuadrat invers frekuensi kelas [0, 1, 2] pada data latih tiap fold maupun full train)
 - random_state: 42
 ```
 
 **Hyperparameter Tuning (WAJIB minimal 1 metode sederhana):**
-- Metode: [RandomizedSearchCV (n_iter=4, scoring='f1_macro')]
+- Metode: [ParameterSampler (random search, n_iter=3) untuk memilih kandidat terbaik berdasarkan Macro F1, dilanjutkan validasi 5-Fold Cross-Validation (KFold(n_splits=5, shuffle=True, random_state=42)) dan evaluasi akhir pada Test Set (20% hold-out).]
 - Search space: [n_estimators: [100, 200], learning_rate: [0.05, 0.1], num_leaves: [15, 31], min_child_samples: [3, 5]]
-- Skema validasi: [cv=2 saat search, lalu dievaluasi pada Validation Set (616 sampel)]
-- Best parameters: [num_leaves=15, n_estimators=200, min_child_samples=5, learning_rate=0.1]
-- Skor validasi sebelum vs sesudah tuning:[Overall Macro F1: 0.7929 → 0.7945, Overall Accuracy: 0.9629 → 0.9619, Weighted F1: 0.9614 → 0.9603]
+- Skema validasi: [Split validasi internal dari data latih (80% train / 20% val internal) saat seleksi 3 kandidat (116,52s), lalu diverifikasi dengan 5-Fold Cross-Validation pada seluruh data latih (80% split Bab 5) dan diuji pada Test Set (20% hold-out).]
+- Best parameters: [{'num_leaves': 15, 'n_estimators': 100, 'min_child_samples': 3, 'learning_rate': 0.05} (waktu tuning 116,52s)]
+- Skor validasi sebelum vs sesudah tuning:[Mean Accuracy: 0.9035 (±0.0055) → 0.9054 (±0.0032), Mean Macro F1: 0.7110 (±0.0143) → 0.7321 (±0.0161), Mean Weighted F1: 0.9003 → 0.9033, Mean F1 Negatif (0): 0.3682 (±0.0358) → 0.4284 (±0.0454). Skor Test Set (20% Hold-out — Model Hasil Tuning): Accuracy 0.9067, Macro F1 0.7288, Weighted F1 0.9048, F1 Negatif (0) 0.4183, F1 Netral (1) 0.9403, dan F1 Positif (2) 0.8279 (35,56s).]
 
 #### 6.2.5 Kontrol Overfitting  **[O]**
 [Overfitting ditekan dengan membatasi jumlah daun pohon (num_leaves=15), mengatur jumlah minimal sampel di tiap daun (min_child_samples=5), memakai learning rate yang terkendali (0.1), menjaga kata negasi saat preprocessing (preprocess_text), serta melakukan fit TF-IDF (ngram_range=(1, 2), max_features=10000) dan penghitungan bobot kelas hanya pada data latih di tiap fold maupun saat pelatihan penuh.]
 
 #### 6.2.6 Hasil Model  **[O → P]**
-Pada evaluasi 5-Fold Cross-Validation (total waktu 126,47 detik, rata-rata 25,25 detik/fold) dan Test Set 20% Hold-out (waktu 30,88 detik), diperoleh hasil lengkap sebagai berikut:
-| Tahap Evaluasi | Accuracy | Macro F1 | Weighted F1 | F1 Negatif (0) | F1 Netral (1) | F1 Positif (2) | Waktu |
+Pada evaluasi **5-Fold Cross-Validation** (Sebelum Tuning: `433.06s`; Sesudah Tuning: `133.38s`) dan **Test Set 20% Hold-out** (`35.56s`), diperoleh hasil lengkap sebagai berikut:
+
+| Tahap / Fold Evaluasi | Accuracy | Macro F1 | Weighted F1 | F1 Negatif (0) | F1 Netral (1) | F1 Positif (2) | Waktu |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Fold 1** | `0.9024` | `0.7104` | `0.8986` | `0.3645` | `0.9354` | `0.8313` | `25.77s` |
-| **Fold 2** | `0.9030` | `0.7266` | `0.9000` | `0.4280` | `0.9380` | `0.8140` | `25.17s` |
-| **Fold 3** | `0.9055` | `0.7087` | `0.9025` | `0.3536` | `0.9382` | `0.8344` | `24.76s` |
-| **Fold 4** | `0.8970` | `0.7129` | `0.8942` | `0.3954` | `0.9323` | `0.8111` | `25.57s` |
-| **Fold 5** | `0.8992` | `0.6953` | `0.8962` | `0.3326` | `0.9337` | `0.8197` | `24.98s` |
-| **Rata-rata 5-Fold CV** | **`0.9014 (±0.0033)`** | **`0.7108 (±0.0112)`** | **`0.8983 (±0.0032)`** | **`0.3748 (±0.0374)`** | **`0.9355 (±0.0026)`** | **`0.8221 (±0.0103)`** | `126.47s` (`25.25s/fold`) |
-| **Test Set (20% Hold-out)** | **`0.9051`** | **`0.7228`** | **`0.9032`** | **`0.4036`** | **`0.9394`** | **`0.8252`** | `30.88s` |
+| **Sebelum Tuning — Fold 1** | `0.9053` | `0.7084` | `0.9012` | `0.3507` | `0.9378` | `0.8368` | `86.59s` |
+| **Sebelum Tuning — Fold 2** | `0.9050` | `0.7261` | `0.9020` | `0.4163` | `0.9386` | `0.8235` | `87.33s` |
+| **Sebelum Tuning — Fold 3** | `0.9110` | `0.7219` | `0.9081` | `0.3764` | `0.9413` | `0.8479` | `84.34s` |
+| **Sebelum Tuning — Fold 4** | `0.8990` | `0.7092` | `0.8959` | `0.3780` | `0.9334` | `0.8161` | `89.25s` |
+| **Sebelum Tuning — Fold 5** | `0.8972` | `0.6895` | `0.8941` | `0.3198` | `0.9322` | `0.8165` | `85.31s` |
+| **Rata-rata 5-Fold (Sebelum Tuning)** | **`0.9035 (±0.0055)`** | **`0.7110 (±0.0143)`** | **`0.9003`** | **`0.3682 (±0.0358)`** | **`0.9367`** | **`0.8282`** | `433.06s` |
+| **Sesudah Tuning — Fold 1** | `0.9075` | `0.7387` | `0.9052` | `0.4380` | `0.9403` | `0.8379` | `26.83s` |
+| **Sesudah Tuning — Fold 2** | `0.9082` | `0.7413` | `0.9060` | `0.4522` | `0.9412` | `0.8305` | `26.87s` |
+| **Sesudah Tuning — Fold 3** | `0.9070` | `0.7394` | `0.9053` | `0.4428` | `0.9393` | `0.8361` | `26.28s` |
+| **Sesudah Tuning — Fold 4** | `0.9006` | `0.7378` | `0.8989` | `0.4601` | `0.9348` | `0.8185` | `26.95s` |
+| **Sesudah Tuning — Fold 5** | `0.9035` | `0.7035` | `0.9011` | `0.3487` | `0.9379` | `0.8239` | `26.13s` |
+| **Rata-rata 5-Fold (Sesudah Tuning)** | **`0.9054 (±0.0032)`** | **`0.7321 (±0.0161)`** | **`0.9033`** | **`0.4284 (±0.0454)`** | **`0.9387`** | **`0.8294`** | `133.38s` |
+| **Test Set (20% Hold-out — Tuned)** | **`0.9067`** | **`0.7288`** | **`0.9048`** | **`0.4183`** | **`0.9403`** | **`0.8279`** | `35.56s` |
 
 **[Tuliskan hasil pada validation set; evaluasi akhir dijelaskan di Bab 7]**
 
