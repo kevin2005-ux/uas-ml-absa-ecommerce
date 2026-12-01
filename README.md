@@ -398,9 +398,9 @@ Evaluasi *baseline* menggunakan **5-Fold Stratified Cross-Validation** pada **Da
 
 #### 6.2.1 Deskripsi Model  **[M]**
 
-**Nama Model:** [Tuned LightGBM (LGBMClassifier) dengan ClassifierChain + TF-IDF Unigram–Bigram (1, 2)]  
+**Nama Model:** [LightGBM (LGBMClassifier) dengan ClassifierChain + TF-IDF Unigram–Bigram (1, 2) + Bobot Kelas Terukur (5-Fold CV)]  
 **Teori Singkat:**  
-[LightGBM (Light Gradient Boosting Machine) membangun ensemble pohon keputusan secara boosting (memperbaiki residual/gradient kesalahan prediksi secara bertahap) dengan strategi pertumbuhan leaf-wise (memecah daun dengan gain terbesar) dan histogram-based splitting. Melalui pendekatan rantai klasifikasi (ClassifierChain), prediksi pada aspek sebelumnya dimanfaatkan sebagai informasi tambahan untuk memprediksi aspek berikutnya sehingga korelasi antar-aspek produk fashion dapat diperhitungkan.]
+[LightGBM (Light Gradient Boosting Machine) membangun ensemble pohon keputusan secara boosting (memperbaiki residual/gradien kesalahan prediksi secara bertahap) dengan strategi pertumbuhan leaf-wise (memecah daun dengan gain terbesar) dan histogram-based splitting. Melalui pendekatan rantai klasifikasi (ClassifierChain), prediksi pada aspek sebelumnya dimanfaatkan sebagai informasi tambahan untuk memprediksi aspek berikutnya sehingga korelasi antar-aspek ulasan produk fashion dapat diperhitungkan.]
 
 **Alasan Pemilihan:**  
 [Cepat diproses dan memakai fitur TF-IDF unigram–bigram (1, 2) sehingga frasa dua kata seperti "tidak luntur" atau "nggak kekecilan" bisa dikenali, sekaligus menangkap pola non-linear.]
@@ -417,37 +417,62 @@ Evaluasi *baseline* menggunakan **5-Fold Stratified Cross-Validation** pada **Da
 
 #### 6.2.2 Hypothesis Space & Inductive Bias  **[M]**
 
-- **Model family / arsitektur:** [Gradient Boosted Decision Trees (leaf-wise) dengan skema rantai (ClassifierChain) untuk 6 aspek.]
+- **Model family / arsitektur:** [Gradient Boosted Decision Trees (leaf-wise) dengan skema rantai (ClassifierChain, order="random") untuk 6 aspek pada target_cols (aspek_kualitas, aspek_bahan, aspek_ukuran, aspek_desain, aspek_warna, aspek_kenyamanan).]
 - **Hypothesis space:** [Gabungan aturan keputusan bertingkat (piecewise) dari banyak pohon pada fitur TF-IDF (1, 2) dan prediksi aspek sebelumnya.]
 - **Inductive bias / asumsi:** [Kesalahan dapat ditekan bertahap lewat aturan ambang (split) fitur, frasa dua kata memberi makna lebih jelas dibanding satu kata saja, dan urutan aspek membawa informasi tambahan.]
 - **Perbandingan dengan baseline:** [Lebih fleksibel dari Logistic Regression unigram independen karena mampu membaca frasa dua kata, pola non-linear, dan hubungan antar-aspek.]
 
 #### 6.2.3 Implementasi (Ringkas)  **[M]**
 ```python
+from sklearn.model_selection import KFold
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.multioutput import ClassifierChain
 from lightgbm import LGBMClassifier
 
-# 1. Ekstraksi fitur TF-IDF unigram-bigram (fit hanya pada training set)
-tfidf_lgb = TfidfVectorizer(ngram_range=(1, 2), max_features=10000) 
-X_train_lgb = tfidf_lgb.fit_transform(X_train) 
-X_val_lgb = tfidf_lgb.transform(X_val) 
+# 1. Evaluasi 5-Fold Cross-Validation pada data train (fit TF-IDF & bobot kelas per fold)
+kf = KFold(n_splits=5, shuffle=True, random_state=42)
+for fold, (tr_idx, va_idx) in enumerate(kf.split(X_tr_raw), start=1):
+    vec_fold = TfidfVectorizer(ngram_range=(1, 2), max_features=10000)
+    X_f_tr_vec = vec_fold.fit_transform(X_tr_raw.iloc[tr_idx])
+    X_f_va_vec = vec_fold.transform(X_tr_raw.iloc[va_idx])
 
-# 2. Inisialisasi model dasar LightGBM
-base_lgb = LGBMClassifier( 
-    n_estimators=200, 
-    learning_rate=0.05, 
-    min_child_samples=3, 
-    class_weight="balanced", 
-    random_state=42, 
-    n_jobs=-1, 
-    verbose=-1, 
+    cw_fold = compute_smoothed_weights(y_tr_arr[tr_idx])
+    base_lgb = LGBMClassifier(
+        n_estimators=200,
+        learning_rate=0.1,
+        num_leaves=15,
+        min_child_samples=5,
+        class_weight=cw_fold,
+        random_state=42,
+        n_jobs=-1,
+        verbose=-1,
+    )
+    chain_fold = ClassifierChain(base_lgb, order="random", random_state=42)
+    chain_fold.fit(X_f_tr_vec, y_tr_arr[tr_idx])
+    y_f_pred = chain_fold.predict(X_f_va_vec)
+
+# 2. Fit penuh pada data train & evaluasi pada test set (20% hold-out)
+tfidf_full = TfidfVectorizer(ngram_range=(1, 2), max_features=10000)
+X_tr_full_vec = tfidf_full.fit_transform(X_tr_raw)
+X_te_full_vec = tfidf_full.transform(X_te_raw)
+
+cw_full = compute_smoothed_weights(y_tr_arr)
+advanced_model_kf = ClassifierChain(
+    LGBMClassifier(
+        n_estimators=200,
+        learning_rate=0.1,
+        num_leaves=15,
+        min_child_samples=5,
+        class_weight=cw_full,
+        random_state=42,
+        n_jobs=-1,
+        verbose=-1,
+    ),
+    order="random",
+    random_state=42,
 )
-
-# 3. Bungkus ke ClassifierChain & latih pada data train
-advanced_model = ClassifierChain(base_lgb, order="random", random_state=42) 
-advanced_model.fit(X_train_lgb, Y_train) 
-Y_val_pred_lgb = advanced_model.predict(X_val_lgb) 
+advanced_model_kf.fit(X_tr_full_vec, y_tr_arr)
+y_te_pred = advanced_model_kf.predict(X_te_full_vec)
 ```
 
 #### 6.2.4 Optimization: Hyperparameter Tuning  **[O]**
@@ -456,10 +481,10 @@ Y_val_pred_lgb = advanced_model.predict(X_val_lgb)
 ```
 [Tuliskan parameter penting, contoh:]
 - n_estimators: 200 (model awal) / 200 (hasil tuning)
-- max_depth: 0.05 (model awal) / 0.1 (hasil tuning)
+- max_depth: 0.1 (hasil tuning)
 - num_leaves: 15 (hasil tuning)
 - min_child_samples: 3 (model awal) / 5 (hasil tuning)
-- class_weight: 'balanced'
+- class_weight: bobot terukur (smoothed_weights berbasis akar kuadrat invers frekuensi kelas [0, 1, 2] pada data latih tiap fold maupun full train)
 - random_state: 42
 ```
 
@@ -471,18 +496,19 @@ Y_val_pred_lgb = advanced_model.predict(X_val_lgb)
 - Skor validasi sebelum vs sesudah tuning:[Overall Macro F1: 0.7929 → 0.7945, Overall Accuracy: 0.9629 → 0.9619, Weighted F1: 0.9614 → 0.9603]
 
 #### 6.2.5 Kontrol Overfitting  **[O]**
-[Overfitting ditekan dengan membatasi jumlah daun pohon (num_leaves=15 hasil tuning), mengatur jumlah minimal sampel di tiap daun (min_child_samples=5 hasil tuning / 3 awal), memakai learning_rate yang terkendali (0.1 / 0.05), serta melakukan fit TF-IDF (max_features=10000, ngram_range=(1, 2)) hanya pada data latih (4.926 sampel).]
+[Overfitting ditekan dengan membatasi jumlah daun pohon (num_leaves=15), mengatur jumlah minimal sampel di tiap daun (min_child_samples=5), memakai learning rate yang terkendali (0.1), menjaga kata negasi saat preprocessing (preprocess_text), serta melakukan fit TF-IDF (ngram_range=(1, 2), max_features=10000) dan penghitungan bobot kelas hanya pada data latih di tiap fold maupun saat pelatihan penuh.]
 
 #### 6.2.6 Hasil Model  **[O → P]**
-Pada Validation Set (616 sampel), perbandingan hasil Sebelum Tuning (waktu latih 70,77 detik) dan Sesudah Tuning (total waktu tuning & evaluasi 955,83 detik) adalah sebagai berikut:
-| Metrik | Sebelum Tuning | Sesudah Tuning |
-| :--- | :---: | :---: |
-| **`Overall Accuracy`** | `0.9629` | `0.9619` |
-| **`Overall Macro F1`** | `0.7929` | `0.7945` |
-| **`Weighted F1`** | `0.9614` | `0.9603` |
-| **`F1 Negatif (0)`** | `0.4739` | `0.4795` |
-| **`F1 Netral (1)`** | `0.9826` | `0.9816` |
-| **`F1 Positif (2)`** | `0.9223` | `0.9224` |
+Pada evaluasi 5-Fold Cross-Validation (total waktu 126,47 detik, rata-rata 25,25 detik/fold) dan Test Set 20% Hold-out (waktu 30,88 detik), diperoleh hasil lengkap sebagai berikut:
+| Tahap Evaluasi | Accuracy | Macro F1 | Weighted F1 | F1 Negatif (0) | F1 Netral (1) | F1 Positif (2) | Waktu |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Fold 1** | `0.9024` | `0.7104` | `0.8986` | `0.3645` | `0.9354` | `0.8313` | `25.77s` |
+| **Fold 2** | `0.9030` | `0.7266` | `0.9000` | `0.4280` | `0.9380` | `0.8140` | `25.17s` |
+| **Fold 3** | `0.9055` | `0.7087` | `0.9025` | `0.3536` | `0.9382` | `0.8344` | `24.76s` |
+| **Fold 4** | `0.8970` | `0.7129` | `0.8942` | `0.3954` | `0.9323` | `0.8111` | `25.57s` |
+| **Fold 5** | `0.8992` | `0.6953` | `0.8962` | `0.3326` | `0.9337` | `0.8197` | `24.98s` |
+| **Rata-rata 5-Fold CV** | **`0.9014 (±0.0033)`** | **`0.7108 (±0.0112)`** | **`0.8983 (±0.0032)`** | **`0.3748 (±0.0374)`** | **`0.9355 (±0.0026)`** | **`0.8221 (±0.0103)`** | `126.47s` (`25.25s/fold`) |
+| **Test Set (20% Hold-out)** | **`0.9051`** | **`0.7228`** | **`0.9032`** | **`0.4036`** | **`0.9394`** | **`0.8252`** | `30.88s` |
 
 **[Tuliskan hasil pada validation set; evaluasi akhir dijelaskan di Bab 7]**
 
