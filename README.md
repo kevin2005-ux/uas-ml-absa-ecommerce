@@ -84,7 +84,7 @@ Oleh karena itu, diperlukan **Aspect-Based Sentiment Analysis (ABSA)** untuk men
 | **Pertimbangan etika** | Terdapat potensi bias dari ragam bahasa gaul (*slang*), singkatan e-commerce tidak baku, serta ketimpangan distribusi kelas (*class imbalance*) di mana keluhan negatif pada aspek tertentu berjumlah sangat sedikit. Privasi pelanggan tetap terjaga karena dataset menggunakan data publik yang sudah ter-anonimisasi. |
 
 ### 2.3 Ringkasan Alur Lifecycle Proyek
-Proyek ini dimulai dengan mendefinisikan dataset ulasan produk fesyen Shopee berbahasa Indonesia dan merumuskannya sebagai tugas klasifikasi *multi-output multiclass* pada 6 aspek sekaligus **[L]**. Selanjutnya, dirancang tiga tingkatan model: **Multi-Output Logistic Regression** (*baseline*), **Tuned LightGBM + ClassifierChain** (*advanced ML*), dan **Multi-Head IndoBERT / BiLSTM** (*deep learning*) dengan mengekstraksi fitur teks menggunakan TF-IDF *unigram–bigram* serta representasi *contextual embedding* **[M]**. Model tersebut dioptimasi melalui pembobotan kelas (*class weighting*) dan *hyperparameter tuning* **[O]**, kemudian dievaluasi kinerjanya menggunakan metrik **Macro F1-Score**, Precision, Recall, dan Accuracy **[P]**, guna menentukan arsitektur terbaik untuk sistem analitik UMKM.
+Proyek ini dimulai dengan mendefinisikan dataset ulasan produk fesyen Shopee berbahasa Indonesia dan merumuskannya sebagai tugas klasifikasi *multi-output multiclass* pada 6 aspek sekaligus **[L]**. Selanjutnya, dirancang tiga tingkatan model: **Multi-Output Logistic Regression** (*baseline*, `class_weight='balanced'`), **Tuned LightGBM + ClassifierChain** (*advanced ML*), dan **Multi-Head IndoBERT / BiLSTM** (*deep learning*) dengan mengekstraksi fitur teks menggunakan TF-IDF *unigram–bigram* serta representasi *contextual embedding* **[M]**. Model tersebut dioptimasi melalui pembobotan kelas (*class weighting*) dan *hyperparameter tuning* (*RandomizedSearchCV* pada baseline) **[O]**, kemudian dievaluasi kinerjanya menggunakan metrik **Macro F1-Score**, Precision, Recall, dan Accuracy **[P]**, guna menentukan arsitektur terbaik untuk sistem analitik UMKM.
 
 ---
 
@@ -101,7 +101,7 @@ Proyek ini dimulai dengan mendefinisikan dataset ulasan produk fesyen Shopee ber
 |----------|--------------|
 | **Target** | Klasifikasi teks (*Supervised Learning*) berbentuk **Multi-Output Multiclass Classification** untuk mendeteksi 3 polaritas sentimen (`Negatif`, `Netral`, `Positif`) secara serentak pada **6 aspek produk fesyen** (`aspek_kualitas`, `aspek_bahan`, `aspek_ukuran`, `aspek_desain`, `aspek_warna`, dan `aspek_kenyamanan`). |
 | **Objective** | Mengoptimalkan *Weighted Cross-Entropy Loss* dan pembobotan kelas seimbang (`class_weight='balanced'`). Metrik keberhasilan utama adalah **Macro F1-Score** (untuk mengukur performa deteksi secara adil di tengah dominasi kelas `Netral`) serta *Accuracy* dan *Weighted F1*. |
-| **Data** | Data teks ulasan publik produk fesyen Shopee berbahasa Indonesia dari Kaggle (`jareedhnnn/shopee-fashion-reviews-indonesian`, berkas `dataset_labeled_v6.xlsx`) berjumlah **6.158 baris** (serta pengayaan data ulasan negatif bintang 1–3). Asumsi data adalah independen antar-ulasan dan representatif terhadap percakapan ulasan fesyen di *online marketplace*. |
+| **Data** | Data teks ulasan publik produk fesyen Shopee berbahasa Indonesia dari Kaggle (`jareedhnnn/shopee-fashion-reviews-indonesian`, berkas `dataset_labeled_v6.xlsx`) berjumlah **6.158 baris mentah** yang menjadi **6.120 baris bersih** setelah *data cleaning*. Asumsi data adalah independen antar-ulasan dan representatif terhadap percakapan ulasan fesyen di *online marketplace*. |
 
 ### 3.3 Goals
 1. Mengotomatisasi analisis sentimen pada 6 aspek produk fesyen untuk membantu UMKM mengambil keputusan bisnis dan perbaikan produk dengan lebih cepat (mendukung SDG 8.2).
@@ -112,7 +112,7 @@ Proyek ini dimulai dengan mendefinisikan dataset ulasan produk fesyen Shopee ber
 
 #### **Model 1 – Baseline Model**
 **Multi-Output Logistic Regression (`class_weight='balanced'`) + TF-IDF**
-Model ini dipilih sebagai *baseline* karena kesederhanaannya, sangat efisien secara komputasi, deterministik, serta mudah diinterpretasi melalui koefisien bobot kata per aspek. Penambahan parameter `class_weight='balanced'` diterapkan sebagai tolok ukur awal untuk menekan bias prediksi terhadap kelas mayoritas (`Netral`).
+Model ini dipilih sebagai *baseline* karena kesederhanaannya, sangat efisien secara komputasi, deterministik, serta mudah diinterpretasi melalui koefisien bobot kata per aspek. Penambahan parameter `class_weight='balanced'` diterapkan sebagai tolok ukur awal untuk menekan bias prediksi terhadap kelas mayoritas (`Netral`). Baseline ini juga di-*tuning* dengan `RandomizedSearchCV` untuk melihat batas atas performa model linear.
 
 #### **Model 2 – Advanced / ML Model**
 **Tuned LightGBM (`ClassifierChain`) + TF-IDF Unigram–Bigram `(1, 2)`**
@@ -136,9 +136,9 @@ Untuk dataset berupa teks (NLP), arsitektur berbasis *Transformer* (**Multi-Head
 - Ukuran dataset: [54.9 kB (untuk file gold_anotasi_manual.csv; total keseluruhan repositori mencapai 2.11 MB yang terdiri dari 4 file).]
 - Format file: [CSV]
 
+> **Catatan:** Berkas `gold_anotasi_manual.csv` (349 baris) hanya dipakai untuk pemahaman data (EDA). Seluruh pemodelan memakai berkas utama **`dataset_labeled_v6.xlsx`** (6.158 baris mentah → 6.120 baris bersih, lihat Bab 5).
+
 ### 4.2 Deskripsi Fitur
-Jelaskan setiap fitur/kolom yang ada dalam dataset.
-**Contoh tabel:**
 | Nama Fitur | Tipe Data | Deskripsi | Contoh Nilai |
 |------------|-----------|-----------|--------------|
 | row_id | Integer |Nomor indeks/ID unik baris dari dataset induk (rentang 22 hingga 6148). | 22, 55, 65 |
@@ -152,36 +152,19 @@ Jelaskan setiap fitur/kolom yang ada dalam dataset.
 | gold_warna | Categorical | Label sentimen hasil anotasi manual untuk aspek warna produk. | positif, negatif, null |
 | gold_kenyamanan | Categorical | Label sentimen hasil anotasi manual untuk aspek kenyamanan saat dipakai.| positif, negatif, null |
 
-
-**[Buat tabel deskripsi fitur Anda di sini]**
-
 ### 4.3 Kondisi Data
 
-Jelaskan kondisi dan permasalahan data:
-
-- **Missing Values:** [Pada kolom fitur utama (row_id, urut, rating, ulasan) tidak ditemukan nilai kosong (0%). Namun pada enam kolom label aspek (gold_kualitas, gold_bahan, gold_ukuran, gold_desain, gold_warna, gold_kenyamanan), terdapat proporsi nilai kosong (null) yang tinggi berkisar antara 51.86% hingga 79.08%. Kondisi ini bukan kerusakan data, melainkan karakteristik alami Aspect-Based Sentiment Analysis karena tidak semua pembeli membahas keenam aspek sekaligus dalam satu ulasan (nilai null menandakan aspek tersebut tidak disebutkan dalam ulasan).
-- **Duplicate Data:** [Ditemukan sebanyak 0 baris (0.00%) duplikasi teks pada kolom ulasan (dan 0 baris duplikat identik di seluruh kolom). Seluruh 349 baris data memiliki teks ulasan yang unik sehingga tidak memicu bias duplikasi pada pelatihan model.]
-- **Outliers:** [Pada fitur numerik rating, nilai berada dalam rentang skala tetap 1.0 hingga 5.0 tanpa outlier numerik. Pada fitur teks ulasan, panjang ulasan berkisar antara 15 hingga 1030 karakter, dengan terdeteksi sebanyak 20 baris (5.73%) outlier panjang karakter berdasarkan metode IQR (ulasan yang sangat panjang karena merinci banyak atribut produk sekaligus).]
-- **Imbalanced Data:** [Terjadi ketidakseimbangan kelas (class imbalance) yang signifikan baik pada fitur rating maupun pada setiap label aspek. Distribusi rating didominasi oleh skor tinggi (bintang 5.0), dan pada setiap kolom aspek (gold_*), label sentimen positif jauh lebih dominan dibandingkan negatif maupun netral.]
-- **Noise:** [Ditemukan elemen noise khas ulasan e-commerce Indonesia, meliputi format teks terstruktur bawaan template Shopee (terdeteksi pada 174 baris atau 49.86% ulasan, seperti "Warna:maroon Desain:baguams..."), singkatan tidak baku ("ga main2", "standart"), salah ketik/typo ("baguams", "siller"), serta tanda baca berulang.]
-- **Data Quality Issues:** [Selain tingginya nilai null pada aspek yang tidak dibahas, ditemukan variasi penulisan/kategori pada kolom label aspek di luar kelas utama (positif, negatif, netral) serta ditemukan 0 ulasan yang sangat pendek (< 5 karakter), sehingga diperlukan tahapan standarisasi dan pembersihan label (label cleaning / mapping menjadi positif, negatif, netral, dan tidak_disebutkan) sebelum masuk ke tahap pemodelan.]
-- **Asumsi Data (i.i.d., distribusi train-test, potensi data leakage):** [Data diasumsikan bersifat independent and identically distributed (i.i.d.). Untuk mencegah potensi data leakage, pembagian data dilakukan menggunakan metode Stratified Train-Test Split (rasio 80:20) pada target aspek sehingga proporsi kelas pada train set (279 baris) dan test set (70 baris) tetap terjaga seimbang dengan irisan teks duplikat sebesar 0 baris, serta proses fitting ekstraksi fitur (TF-IDF Vectorizer) hanya dilakukan pada data latih (training set).]
+- **Missing Values:** Pada kolom fitur utama (row_id, urut, rating, ulasan) tidak ditemukan nilai kosong (0%). Namun pada enam kolom label aspek (gold_kualitas, gold_bahan, gold_ukuran, gold_desain, gold_warna, gold_kenyamanan), terdapat proporsi nilai kosong (null) yang tinggi berkisar antara 51.86% hingga 79.08%. Kondisi ini bukan kerusakan data, melainkan karakteristik alami Aspect-Based Sentiment Analysis karena tidak semua pembeli membahas keenam aspek sekaligus dalam satu ulasan (nilai null menandakan aspek tersebut tidak disebutkan dalam ulasan).
+- **Duplicate Data:** Ditemukan sebanyak 0 baris (0.00%) duplikasi teks pada kolom ulasan (dan 0 baris duplikat identik di seluruh kolom). Seluruh 349 baris data memiliki teks ulasan yang unik sehingga tidak memicu bias duplikasi pada pelatihan model.
+- **Outliers:** Pada fitur numerik rating, nilai berada dalam rentang skala tetap 1.0 hingga 5.0 tanpa outlier numerik. Pada fitur teks ulasan, panjang ulasan berkisar antara 15 hingga 1030 karakter, dengan terdeteksi sebanyak 20 baris (5.73%) outlier panjang karakter berdasarkan metode IQR (ulasan yang sangat panjang karena merinci banyak atribut produk sekaligus).
+- **Imbalanced Data:** Terjadi ketidakseimbangan kelas (class imbalance) yang signifikan baik pada fitur rating maupun pada setiap label aspek. Distribusi rating didominasi oleh skor tinggi (bintang 5.0), dan pada setiap kolom aspek (gold_*), label sentimen positif jauh lebih dominan dibandingkan negatif maupun netral. Pada dataset utama (data latih), kelas `Negatif` hanya 53–216 sampel per aspek dari 4.896 data latih.
+- **Noise:** Ditemukan elemen noise khas ulasan e-commerce Indonesia, meliputi format teks terstruktur bawaan template Shopee (terdeteksi pada 174 baris atau 49.86% ulasan, seperti "Warna:maroon Desain:baguams..."), singkatan tidak baku ("ga main2", "standart"), salah ketik/typo ("baguams", "siller"), serta tanda baca berulang.
+- **Data Quality Issues:** Selain tingginya nilai null pada aspek yang tidak dibahas, ditemukan variasi penulisan/kategori pada kolom label aspek di luar kelas utama (positif, negatif, netral) sehingga diperlukan tahapan standarisasi dan pembersihan label (label cleaning / mapping menjadi positif, negatif, netral) sebelum masuk ke tahap pemodelan.
+- **Asumsi Data (i.i.d., distribusi train-test, potensi data leakage):** Data diasumsikan bersifat independent and identically distributed (i.i.d.). Untuk mencegah potensi data leakage, pembagian data dilakukan menggunakan *Stratified Train-Test Split* (rasio 80:20) berdasarkan label komposit 6 aspek, dan proses fitting ekstraksi fitur (TF-IDF Vectorizer) hanya dilakukan pada data latih (training set).
 
 ### 4.4 Exploratory Data Analysis (EDA) - (**OPSIONAL**)
 
 **Requirement:** Minimal 3 visualisasi yang bermakna dan insight-nya.
-**Contoh jenis visualisasi yang dapat digunakan:**
-- Histogram (distribusi data)
-- Boxplot (deteksi outliers)
-- Heatmap korelasi (hubungan antar fitur)
-- Bar plot (distribusi kategori)
-- Scatter plot (hubungan 2 variabel)
-- Wordcloud (untuk text data)
-- Sample images (untuk image data)
-- Time series plot (untuk temporal data)
-- Confusion matrix heatmap
-- Class distribution plot
-
 
 #### Visualisasi 1: [Judul Visualisasi]
 [Insert gambar/plot]
@@ -207,33 +190,34 @@ Jelaskan kondisi dan permasalahan data:
 
 ## 5. DATA PREPARATION [L]
 
-Bagian ini menjelaskan **semua** proses transformasi dan preprocessing data yang dilakukan pada dataset ulasan produk fesyen e-commerce (`jareedhnnn/shopee-fashion-reviews-indonesian`, berkas `dataset_labeled_v6.xlsx`) sebelum masuk ke tahapan pemodelan *Multi-Output Aspect-Based Sentiment Analysis* (ABSA) untuk 6 aspek sekaligus.
+Bagian ini menjelaskan **semua** proses transformasi dan preprocessing data pada dataset ulasan produk fesyen e-commerce (`jareedhnnn/shopee-fashion-reviews-indonesian`, berkas `dataset_labeled_v6.xlsx`) sebelum masuk ke tahap pemodelan *Multi-Output Aspect-Based Sentiment Analysis* (ABSA) untuk 6 aspek sekaligus.
 
 ### 5.1 Data Cleaning
 
 **Aktivitas:**
-- Selecting main labeled dataset & dropping unused columns
+- Selecting main labeled dataset
 - Handling missing values
 - Removing duplicates
-- Handling outliers & Noise
+- Handling noise (template, simbol) & ulasan pendek
 
 **Langkah-langkah data cleaning yang dilakukan:**
-- **Dataset Selection & Dropping Unused Columns:** 
-  - Repositori dataset Kaggle memiliki beberapa berkas terpisah (`DATASET_dengan_Kategori (1).xlsx` untuk kategori umum dan `gold_anotasi_manual.csv` yang hanya berisi 349 sampel anotasi parsial), sehingga dipilih berkas utama berlabel lengkap yakni **`dataset_labeled_v6.xlsx`** (6.158 baris).
-  - **Strategi:** Mempertahankan hanya kolom teks ulasan (`ulasan`) dan 6 kolom target sentimen aspek (`aspek_kualitas`, `aspek_bahan`, `aspek_ukuran`, `aspek_desain`, `aspek_warna`, `aspek_kenyamanan`), serta membuang kolom lain yang tidak relevan.
-  - **Alasan:** Memastikan proses pelatihan berfokus sepenuhnya pada hubungan teks ulasan terhadap keenam aspek produk fesyen tanpa membebani komputasi dengan fitur yang tidak digunakan.
+- **Dataset Selection:**
+  - Dipilih berkas utama berlabel lengkap **`dataset_labeled_v6.xlsx`** (6.158 baris mentah), dimuat dengan `pd.read_excel`.
+  - **Alasan:** Berkas `gold_anotasi_manual.csv` hanya berisi 349 sampel anotasi parsial sehingga tidak cukup untuk melatih tiga model.
 - **Handling Missing Values:**
-  - Memeriksa keberadaan nilai kosong (`NaN`) pada kolom teks ulasan maupun keenam kolom target aspek.
-  - **Strategi:** Menghapus baris yang memiliki nilai kosong pada salah satu kolom teks atau target aspek menggunakan fungsi `dropna(subset=[text_col] + ASPECT_COLS)`.
-  - **Alasan:** Pemodelan klasifikasi *multi-output* mewajibkan setiap sampel ulasan memiliki label lengkap pada seluruh 6 aspek agar perhitungan *loss* berjalan valid.
+  - Baris dengan teks `ulasan` kosong dibuang menggunakan `dropna(subset=["ulasan"])`.
+  - Nilai kosong pada 6 kolom target aspek **diisi `"netral"`** (`fillna("netral")`), karena kosong berarti aspek tidak dibahas dalam ulasan.
+  - **Alasan:** Memastikan setiap sampel memiliki label lengkap pada seluruh 6 aspek agar perhitungan *loss* pemodelan *multi-output* valid, tanpa membuang ulasan yang hanya membahas sebagian aspek.
 - **Removing Duplicates:**
-  - Menghapus ulasan ganda yang identik pada kolom teks ulasan.
-  - **Strategi:** Menghapus baris duplikat secara tegas menggunakan fungsi `drop_duplicates(subset=[text_col])` *sebelum* tahap pembagian data.
-  - **Alasan:** Sangat krusial untuk mencegah model menghafal ulasan *spam* secara berulang dan menghindari kebocoran data (*data leakage*) antara *train set*, *validation set*, dan *test set*.
-- **Handling Noise (Short Texts & Empty Strings):**
-  - Menyaring ulasan yang terlalu singkat maupun yang menjadi string kosong setelah pembersihan simbol.
-  - **Strategi:** Memfilter dan membuang baris yang panjang karakternya kurang dari 5 huruf (`char_length < 5`) serta teks kosong pasca-pembersihan.
-  - **Alasan:** Komentar yang terlalu singkat umumnya tidak memuat informasi aspek maupun polaritas sentimen yang bermakna dan dapat memicu *noise* pada bobot kosakata.
+  - Menghapus ulasan ganda dengan `drop_duplicates(subset=["ulasan"])` *sebelum* tahap pembagian data.
+  - **Alasan:** Mencegah model menghafal ulasan *spam* dan menghindari kebocoran data (*data leakage*) antara data latih dan data uji.
+- **Data Type Conversion:** Kolom `ulasan` dan 6 kolom target dikonversi ke tipe `str` agar proses pembersihan dan *mapping* label konsisten.
+- **Handling Noise (Template, Simbol & Ulasan Pendek):**
+  - Awalan template e-commerce (`harga`, `styling`, `tampilan`, `saran tampilan`, `kualitas`, `warna`, `bahan`, `ukuran`, `kenyamanan` diikuti tanda titik dua) dihapus dengan Regular Expression.
+  - Ulasan yang hanya terdiri dari 1–2 kata dibuang (disimpan hanya ulasan dengan **minimal 3 kata**: `str.split().str.len() > 2`), termasuk ulasan yang menjadi kosong setelah pembersihan.
+  - **Alasan:** Komentar yang terlalu singkat tidak memuat informasi aspek dan polaritas yang bermakna dan memicu *noise* pada bobot kosakata.
+
+**Hasil cleaning:** 6.158 baris mentah → **6.120 baris bersih**, di antaranya **1.032 baris tanpa aspek** (seluruh 6 aspek bernilai `netral`).
 
 ### 5.2 Feature Engineering
 
@@ -242,61 +226,65 @@ Bagian ini menjelaskan **semua** proses transformasi dan preprocessing data yang
 - Feature extraction
 
 **Langkah-langkah feature engineering yang dilakukan:**
-- **Multi-Target Aspect Formulation (6 Aspek Produk Fesyen):** 
-  - Berbeda dengan *rule-based pseudo-labeling*, dataset ini telah dilengkapi anotasi sentimen eksplisit (`positif`, `negatif`, `netral`) untuk **6 aspek spesifik**:
-    - `aspek_kualitas`: 1.068 Positif | 180 Negatif | 4.910 Netral
-    - `aspek_bahan`: 1.823 Positif | 175 Negatif | 4.160 Netral
-    - `aspek_ukuran`: 571 Positif | 276 Negatif | 5.311 Netral
-    - `aspek_desain`: 2.010 Positif | 63 Negatif | 4.085 Netral
-    - `aspek_warna`: 2.316 Positif | 156 Negatif | 3.686 Netral
-    - `aspek_kenyamanan`: 2.353 Positif | 78 Negatif | 3.727 Netral
-  - Keenam kolom ini diformulasikan sebagai target *Multi-Output Classification* sehingga satu ulasan diprediksi polaritasnya pada seluruh aspek secara serentak.
-- **Feature Extraction (TF-IDF Unigram & Bigram):** 
-  - Mengekstrak teks ulasan menjadi matriks bobot numerik menggunakan `TfidfVectorizer(max_features=5000, ngram_range=(1, 2))`. Penggunaan *unigram* dan *bigram* `(1, 2)` bertujuan menangkap frasa negasi dua kata (seperti *"tidak luntur"*, *"tidak panas"*, atau *"kurang rapi"*) sebagai *input* utama bagi Baseline Logistic Regression dan LightGBM (`ClassifierChain`).
-- **Feature Extraction (Contextual Subword Embedding):** 
-  - Khusus untuk arsitektur Deep Learning (**Multi-Head IndoBERT** `indobert-base-p1`), ekstraksi fitur menggunakan representasi *dense vector* kontekstual berdimensi 768. Tujuannya agar urutan kata dan struktur kalimat kontras antar-aspek (misalnya *"warna cantik tapi bahan tipis"*) dapat dipertahankan.
+- **Multi-Target Aspect Formulation (6 Aspek Produk Fesyen):**
+  - Dataset telah dilengkapi anotasi sentimen eksplisit (`positif`, `negatif`, `netral`) untuk **6 aspek spesifik** (`aspek_kualitas`, `aspek_bahan`, `aspek_ukuran`, `aspek_desain`, `aspek_warna`, `aspek_kenyamanan`) yang diformulasikan sebagai target *Multi-Output Classification* sehingga satu ulasan diprediksi polaritasnya pada seluruh aspek secara serentak.
+  - Fitur input `X` adalah kolom `ulasan_clean`; kolom metadata lain tidak dipakai agar tidak terjadi kebocoran label.
+- **Feature Extraction (TF-IDF Unigram & Bigram):**
+  - `TfidfVectorizer(max_features=5000, ngram_range=(1, 2))` dipakai sebagai *input* untuk Baseline Logistic Regression (dan LightGBM `ClassifierChain`). Bigram menangkap frasa negasi seperti *"tidak luntur"*, *"tidak panas"*, atau *"kurang rapi"*.
+- **Feature Extraction (Contextual Subword Embedding):**
+  - Khusus untuk arsitektur Deep Learning (**Multi-Head IndoBERT** `indobert-base-p1`), digunakan representasi *dense vector* kontekstual berdimensi 768 agar urutan kata dan struktur kalimat kontras antar-aspek tetap dipertahankan.
 
 ### 5.3 Data Transformation
 
 **Untuk Data Text:**
-- **Lowercasing:** Mengonversi seluruh teks ulasan menjadi huruf kecil agar variasi kapitalisasi (seperti "Bagus", "BAGUS", "bagus") dianggap sebagai satu entitas token yang identik.
-- **Removing punctuation/numbers:** Menghapus angka, tanda baca, dan emoji menggunakan Regular Expression (`re.sub(r'[^a-z\s]', ' ', teks)`) serta menormalisasi spasi berlebih untuk mengurangi variasi *noise* pada token kata.
-- **Stopwords & Stemming (Terkendali):** Disediakan melalui pustaka `Sastrawi`, namun pada konfigurasi utama dipertahankan tanpa penghapusan *stopword* maupun *stemming* agresif agar kata penentu negasi dan polaritas (seperti *"tidak"*, *"nggak"*, *"kurang"*, *"bukan"*) tetap terjaga utuh.
-- **Tokenization & Padding sequences:** Khusus untuk persiapan data masuk ke model Deep Learning (IndoBERT / BiLSTM), untaian kalimat diubah menjadi token indeks numerik (`input_ids`) beserta `attention_mask` dan diseragamkan panjang maksimumnya (*padding*).
+- **Lowercasing:** Mengonversi seluruh teks ulasan menjadi huruf kecil.
+- **Removing template prefix, punctuation, numbers & emoji:** Menghapus awalan template (lihat 5.1), lalu menghapus angka, tanda baca, dan emoji dengan `re.sub(r"[^a-z\s]", " ", text)` serta menormalisasi spasi berlebih.
+- **Stopwords & Stemming:** Tidak diterapkan pada konfigurasi utama agar kata penentu negasi dan polaritas (*"tidak"*, *"nggak"*, *"kurang"*, *"bukan"*) tetap utuh.
+- **Tokenization & Padding sequences:** Khusus untuk Deep Learning (IndoBERT), kalimat diubah menjadi `input_ids` dan `attention_mask` dengan panjang maksimum seragam (*padding*).
 
 **Untuk Data Tabular:**
-- **Encoding (Uniform Target Mapping):** Mengubah nilai kategori pada seluruh 6 kolom target aspek (`positif`, `negatif`, `netral`) menjadi indeks bilangan bulat seragam (`negatif -> 0`, `netral -> 1`, `positif -> 2`) ke dalam matriks target berdimensi $(N \times 6)$. Transformasi ini wajib dilakukan agar fungsi *loss* pada algoritma *Machine Learning* dan *Deep Learning* dapat memproses target secara konsisten antar-aspek.
+- **Encoding (Uniform Target Mapping):** Kategori pada seluruh 6 kolom target dipetakan menjadi `negatif -> 0`, `netral -> 1`, `positif -> 2` (setelah `strip()` dan `lower()`), menghasilkan matriks target berdimensi $(N \times 6)$.
 
 ### 5.4 Data Splitting
 
 **Strategi pembagian data:**
-Menggunakan metode *Stratified Split* dengan rasio pembagian berskala **80:10:10** dari total **± 6.158 sampel** bersih:
-- **Training set:** 80% (± 4.926 samples)
-- **Validation set:** 10% (± 616 samples)
-- **Test set:** 10% (616 samples)
+Menggunakan *Stratified Split* dengan rasio **80:20** dari **6.120 sampel** bersih:
+- **Training set:** 80% (**4.896** samples)
+- **Test set:** 20% (**1.224** samples)
 - **Random state:** `42` untuk reproducibility
+- **Validasi:** *5-Fold Cross-Validation* (`KFold(n_splits=5, shuffle=True, random_state=42)`) dilakukan di dalam data latih, sehingga tidak diperlukan *validation set* terpisah untuk model machine learning.
 
 **Alasan strategi splitting:**
-- Metode **Stratified Split** diaplikasikan menggunakan stratifikasi gabungan multi-aspek dengan mekanisme *fallback* berdasarkan aspek kelas minoritas terkecil (`aspek_desain_encoded`, yang hanya memiliki 63 sampel negatif atau ± 1,0%). Strategi ini memaksa keterwakilan proporsional kelas minoritas tetap terjaga di partisi Latih, Validasi, dan Uji agar evaluasi model tidak bias.
-- **Pencegahan Data Leakage (Sangat Penting):** Inisiasi `.fit()` pada algoritma `TfidfVectorizer` **secara ketat hanya diterapkan pada Training Set (`X_train`)**. Validation set (`X_val`) dan Test set (`X_test`) murni hanya melalui tahap `.transform()`. Hal ini menjamin bahwa model tidak pernah melihat satupun kosakata (*vocabulary*) maupun bobot IDF yang bersumber dari data validasi maupun data uji.
+- *Stratified split* memakai **label komposit 6 aspek** (gabungan label seluruh aspek menjadi satu string, `"_".join`) sebagai kolom stratifikasi, dengan mekanisme *fallback* tanpa stratifikasi bila ada kombinasi label yang muncul kurang dari 2 kali. Ini menjaga keterwakilan kelas minoritas pada data latih dan data uji.
+- **Pencegahan Data Leakage:** `TfidfVectorizer.fit()` hanya diterapkan pada `X_train`; `X_test` hanya melalui `.transform()`. Pada *cross-validation*, TF-IDF dibungkus dalam `Pipeline` sehingga di-*fit* ulang di setiap *fold*.
 
 ### 5.5 Data Balancing (jika diperlukan)
 
 **Teknik yang digunakan:**
 - Class weights (`class_weight='balanced'`) & Weighted Cross-Entropy Loss
 
+**Distribusi kelas pada data latih (4.896 sampel):**
+
+| Aspek | Negatif (0) | Netral (1) | Positif (2) |
+|-------|:-----------:|:----------:|:-----------:|
+| `aspek_kualitas` | 141 | 3.899 | 856 |
+| `aspek_bahan` | 142 | 3.298 | 1.456 |
+| `aspek_ukuran` | 216 | 4.239 | 441 |
+| `aspek_desain` | 53 | 3.222 | 1.621 |
+| `aspek_warna` | 119 | 2.935 | 1.842 |
+| `aspek_kenyamanan` | 63 | 2.932 | 1.901 |
+
 **Penjelasan penggunaan data balancing:**
-Berdasarkan hasil eksplorasi distribusi pada ke-6 aspek, data mengalami **ketimpangan kelas yang ekstrem (*severe class imbalance*)**, di mana kelas `Netral` mendominasi **59,9% hingga 86,2%** data pada setiap aspek, sedangkan kelas `Negatif` hanya berkisar antara **1,0% hingga 4,5%** (seperti pada `aspek_desain` dan `aspek_kenyamanan`). Oleh karena itu, pendekatan *oversampling* sintetik menggunakan algoritma seperti SMOTE sengaja tidak dilakukan karena pembuatan sampel vektor TF-IDF sintetik secara bersamaan pada **6 target aspek** berisiko merusak korelasi semantik antar-aspek dan memicu *overfitting*. Sebagai kompensasi atas kelas minoritas, penyeimbangan dilakukan secara internal dari dalam arsitektur algoritma melalui aktivasi parameter `class_weight='balanced'` pada model Logistic Regression dan LightGBM, serta penerapan *Weighted Cross-Entropy Loss* pada model Multi-Head IndoBERT.
+Data mengalami **ketimpangan kelas yang ekstrem (*severe class imbalance*)**: kelas `Netral` mendominasi (±60%–87% per aspek), sedangkan kelas `Negatif` hanya sekitar 1%–4,5%. *Oversampling* sintetik seperti SMOTE sengaja tidak dilakukan karena pembuatan sampel vektor TF-IDF sintetik secara bersamaan pada **6 target aspek** berisiko merusak korelasi semantik antar-aspek dan memicu *overfitting*. Penyeimbangan dilakukan dari dalam algoritma melalui `class_weight='balanced'` pada `MultiOutputClassifier(LogisticRegression(...))` (dan LightGBM), serta *Weighted Cross-Entropy Loss* pada Multi-Head IndoBERT.
 
 ### 5.6 Ringkasan Data Preparation
 
-**Per langkah, jelaskan:**
 1. **Apa yang dilakukan**
-   Memilih berkas dataset utama berlabel 6 aspek (`dataset_labeled_v6.xlsx`), menghapus nilai kosong (`NaN`), membuang baris duplikat ulasan serta teks *noise* (< 5 karakter), memformulasikan 6 kolom target aspek produk fesyen (`kualitas`, `bahan`, `ukuran`, `desain`, `warna`, `kenyamanan`), melakukan pra-pemrosesan teks (*lowercasing* dan pembersihan simbol/angka via Regex dengan mempertahankan kata negasi), mengonversi label target ke format numerik seragam (`0: negatif`, `1: netral`, `2: positif`), membelah dataset melalui metode *Stratified Split* (80:10:10), mengekstrak teks ke matriks matematis dengan TF-IDF *unigram-bigram* (khusus di-*fit* pada *training set*), serta menerapkan pembobotan kelas (`class_weight='balanced'`).
+   Memuat `dataset_labeled_v6.xlsx`, membuang ulasan kosong dan duplikat, mengisi label aspek kosong dengan `netral`, membersihkan template/simbol dengan Regex (mempertahankan kata negasi), membuang ulasan kurang dari 3 kata (hasil: 6.120 baris), meng-*encode* target ke `0/1/2`, membelah data *stratified* 80:20 (4.896 latih / 1.224 uji), mengekstrak TF-IDF *unigram-bigram* (hanya di-*fit* pada data latih), dan menerapkan `class_weight='balanced'`.
 2. **Mengapa penting**
-   Pembersihan duplikasi ganda sebelum pembagian data sangat krusial agar tidak terjadi kebocoran data (*data leakage*) ke fase evaluasi (*test set*). Penggunaan 6 target aspek eksplisit menggantikan *pseudo-labeling* manual sehingga analisis sentimen berbasis aspek lebih akurat dan spesifik pada domain fesyen. Pembersihan simbol/angka mengurangi *noise* kosakata, sementara pembagian terstratifikasi dan pembobotan kelas mencegah model menjadi bias yang hanya menebak kelas mayoritas (`Netral`) dan mengabaikan keluhan pelanggan (`Negatif`).
+   Menghapus duplikat sebelum splitting mencegah *data leakage*. Mempertahankan kata negasi menjaga polaritas sentimen. Stratifikasi komposit dan pembobotan kelas mencegah model hanya menebak kelas mayoritas (`Netral`) dan mengabaikan keluhan (`Negatif`).
 3. **Bagaimana implementasinya**
-   Pemuatan berkas dari Kaggle dan prosedur pembersihan data dikerjakan menggunakan `kagglehub` dan *method* bawaan `pandas` (`dropna`, `drop_duplicates`, dan `drop`). Manipulasi *string* dilakukan melalui modul `re` (Regular Expression) bersama opsi pustaka NLP lokal `Sastrawi`. Pengkodean target dikerjakan via pemetaan kamus *dictionary* pada `pandas`, strategi *splitting* diinstruksikan lewat fungsi `train_test_split` dari `scikit-learn` dengan pengunci `random_state=42` dan `stratify`, sedangkan representasi fitur dituntaskan menggunakan `TfidfVectorizer` (`scikit-learn`) dan *tokenizer* `transformers` untuk IndoBERT.
+   Menggunakan `pandas` (`read_excel`, `dropna`, `fillna`, `drop_duplicates`), modul `re`, `train_test_split` (`test_size=0.2`, `random_state=42`, `stratify=label komposit`), `TfidfVectorizer` (`scikit-learn`), dan *tokenizer* `transformers` untuk IndoBERT.
 
 ---
 
@@ -304,93 +292,159 @@ Berdasarkan hasil eksplorasi distribusi pada ke-6 aspek, data mengalami **ketimp
 
 > Setiap model (6.1, 6.2, 6.3) dijelaskan dalam dua fase: **Model Design [M]** (sub-bagian .1–.3) dan **Optimization [O]** (sub-bagian .4–.6).
 
-### 6.1 Model 1 — Baseline Model (Multi-Output Logistic Regression + 5-Fold Stratified CV)
+### 6.1 Model 1 — Baseline Model (Multi-Output Logistic Regression `class_weight='balanced'` + 5-Fold CV)
 
 #### 6.1.1 Deskripsi Model  **[M]**
 
-**Nama Model:** Multi-Output Logistic Regression dengan 5-Fold Stratified Cross-Validation (`StratifiedKFold` + `Pipeline` TF-IDF + `MultiOutputClassifier` + `LogisticRegression`)  
+**Nama Model:** Multi-Output Logistic Regression berbobot kelas dengan 5-Fold Cross-Validation (`KFold` + `Pipeline` TF-IDF + `MultiOutputClassifier` + `LogisticRegression(class_weight='balanced')`)  
 **Teori Singkat:**  
-Logistic Regression merupakan model klasifikasi linear probabilistik yang menghitung kombinasi linear antara vektor fitur masukan (bobot TF-IDF *unigram* dan *bigram*) dengan matriks parameter bobot ($W$), lalu memetakannya ke dalam distribusi probabilitas tiap kelas sentimen (`0: Negatif`, `1: Netral`, `2: Positif`) menggunakan fungsi aktivasi *Softmax* (multinomial). Karena permasalahan memiliki 6 target aspek sekaligus, algoritma dibungkus ke dalam arsitektur `MultiOutputClassifier` yang melatih 6 estimator Logistic Regression independen secara paralel—masing-masing bertanggung jawab memprediksi polaritas sentimen pada satu aspek spesifik. Seluruh proses pelatihan dan validasi dieksekusi di dalam skema **5-Fold Stratified Cross-Validation** ($K=5$) yang membungkus `TfidfVectorizer` ke dalam `Pipeline` agar pembentukan kosakata fitur dilakukan terpisah pada setiap *fold* tanpa kebocoran data (*data leakage*).
+Logistic Regression merupakan model klasifikasi linear probabilistik yang menghitung kombinasi linear antara vektor fitur masukan (bobot TF-IDF *unigram* dan *bigram*) dengan matriks parameter bobot ($W$), lalu memetakannya ke distribusi probabilitas tiap kelas sentimen (`0: Negatif`, `1: Netral`, `2: Positif`) menggunakan fungsi *Softmax* (multinomial). Karena ada 6 target aspek, algoritma dibungkus dalam `MultiOutputClassifier` yang melatih 6 estimator Logistic Regression independen, masing-masing memprediksi satu aspek. Pelatihan dan validasi dijalankan dalam skema **5-Fold Cross-Validation** dengan `TfidfVectorizer` di dalam `Pipeline` sehingga kosakata dibentuk ulang di setiap *fold* tanpa kebocoran data.
 
 **Alasan Pemilihan:**  
-Model ini dipilih sebagai *baseline* murni (*untuned*) karena arsitekturnya sederhana, deterministik, sangat efisien secara komputasi untuk dilatih berulang kali sebanyak $5 \text{ fold} \times 6 \text{ aspek} = 30 \text{ sub-model}$, serta memiliki interpretabilitas tinggi melalui nilai koefisien bobot kata untuk menjadi titik acuan (*benchmark*) objektif sebelum tahap penanganan ketimpangan kelas (*class balancing*) dan *hyperparameter tuning*.
+Dipilih sebagai *baseline* karena arsitekturnya sederhana, deterministik, efisien untuk dilatih berulang ($5 \text{ fold} \times 6 \text{ aspek} = 30 \text{ sub-model}$), dan interpretabel melalui koefisien bobot kata. Parameter `class_weight='balanced'` dipakai sejak awal agar baseline sudah memperhitungkan ketimpangan kelas.
 
 #### 6.1.2 Hypothesis Space & Inductive Bias  **[M]**
 
-- **Model family / arsitektur:** Generalized Linear Model (Model Klasifikasi Linear Multikelas *Multi-Output* dengan Validasi Silang *5-Fold Stratified*).
-- **Hypothesis space:** Himpunan fungsi pemisah berupa *hyperplane* linear dalam ruang vektor fitur TF-IDF berdimensi $d = 5.000$ (*unigram* + *bigram*) untuk masing-masing dari 6 aspek target secara terpisah pada setiap iterasi *fold*.
-- **Inductive bias / asumsi:** 
-  1. Hubungan antara kemunculan fitur kata/frasa (bobot TF-IDF) dan log-odds kelas sentimen bersifat aditif dan linear.
-  2. Fitur kata dan *bigram* bersifat independen secara kondisional (*bag-of-ngrams*) tanpa memperhitungkan struktur sintaksis kalimat secara keseluruhan.
-  3. Keenam target aspek diprediksi secara independen (*conditional independence* antar-target) tanpa berbagi sinyal prediksi lintas aspek, serta mengikuti distribusi prior alami data latih (tanpa pembobotan kelas).
-- **Implikasi terhadap dataset Anda:** Asumsi linear ini bekerja dengan baik dalam memisahkan kelas mayoritas (`Netral` dan `Positif`) pada aspek dengan kata kunci eksplisit seperti `aspek_bahan` (*"adem"*, *"lembut"*) dan `aspek_warna` (*"sesuai gambar"*). Namun, karena model *baseline* tidak menggunakan pembobotan kelas (*unweighted*) dan dataset mengalami ketimpangan kelas ekstrem pada sentimen `Negatif`, garis batas keputusan (*decision boundary*) cenderung bergeser ke arah kelas mayoritas, sehingga sensitivitas (*recall*) terhadap ulasan `Negatif` pada aspek minoritas seperti `aspek_kualitas` masih rendah.
+- **Model family / arsitektur:** Generalized Linear Model (klasifikasi linear multikelas *multi-output*).
+- **Hypothesis space:** Himpunan *hyperplane* linear dalam ruang fitur TF-IDF berdimensi $d = 5.000$ (*unigram* + *bigram*) untuk masing-masing dari 6 aspek secara terpisah.
+- **Inductive bias / asumsi:**
+  1. Hubungan antara kemunculan kata/frasa (bobot TF-IDF) dan log-odds kelas sentimen bersifat aditif dan linear.
+  2. Fitur kata dan *bigram* diasumsikan independen secara kondisional (*bag-of-ngrams*) tanpa struktur sintaksis kalimat.
+  3. Keenam aspek diprediksi secara independen tanpa berbagi sinyal lintas aspek.
+  4. Kesalahan pada kelas minoritas diberi penalti lebih besar lewat pembobotan kelas (`balanced`).
+- **Implikasi terhadap dataset Anda:** Asumsi linear bekerja baik pada aspek dengan kata kunci eksplisit seperti `aspek_bahan` (Macro F1 uji 0,7890) dan `aspek_ukuran` (0,7645). Namun performa kelas `Negatif` pada `aspek_desain` (F1 0,2069) dan `aspek_kenyamanan` (F1 0,2105) masih rendah karena hanya ada 53 dan 63 sampel negatif pada data latih, sehingga model linear sulit memisahkan keluhan yang jarang muncul.
 
 #### 6.1.3 Implementasi (Ringkas)  **[M]**
 
 ```python
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
-from sklearn.model_selection import StratifiedKFold
+from sklearn.model_selection import KFold
 from sklearn.multioutput import MultiOutputClassifier
 from sklearn.pipeline import Pipeline
 
-# 1. Konfigurasi 5-Fold Stratified Cross-Validation (pada 90% X_dev)
-skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+def buat_pipeline():
+    return Pipeline([
+        ("tfidf", TfidfVectorizer(max_features=5000, ngram_range=(1, 2))),
+        ("clf", MultiOutputClassifier(
+            LogisticRegression(class_weight="balanced", max_iter=1000, random_state=42)
+        )),
+    ])
 
-# 2. Pipeline Baseline mencegah data leakage (TF-IDF di-fit terpisah per fold)
-baseline_pipe = Pipeline([
-    ("tfidf", TfidfVectorizer(max_features=5000, ngram_range=(1, 2))),
-    (
-        "clf",
-        MultiOutputClassifier(
-            LogisticRegression(max_iter=1000, random_state=42)
-        ),
-    ),
-])
+# 5-Fold Cross-Validation pada data latih (80%)
+kf = KFold(n_splits=5, shuffle=True, random_state=42)
+for fold, (train_idx, val_idx) in enumerate(kf.split(X_train), 1):
+    model = buat_pipeline()
+    model.fit(X_train.iloc[train_idx], y_train.iloc[train_idx])
+    y_pred = model.predict(X_train.iloc[val_idx])
 
-# 3. Pelatihan & evaluasi iteratif per fold, lalu pengujian akhir pada 10% X_test
-for train_idx, val_idx in skf.split(X_dev, Y_dev[minority_col]):
-  baseline_pipe.fit(X_dev.iloc[train_idx], Y_dev.iloc[train_idx])
-  Y_pred_fold = baseline_pipe.predict(X_dev.iloc[val_idx])
-
-# 4. Latih ulang pada seluruh 90% X_dev dan evaluasi akhir pada 10% X_test
-baseline_pipe.fit(X_dev, Y_dev)
-Y_test_pred = baseline_pipe.predict(X_test)
+# Latih ulang pada seluruh data latih, evaluasi pada test set 20%
+final_model = buat_pipeline().fit(X_train, y_train)
+y_pred_test = final_model.predict(X_test)
 ```
 
 #### 6.1.4 Optimization: Objective, Hyperparameter & Regularisasi  **[O]**
 
 **Objective/loss yang dioptimalkan:**  
-*Standard Multinomial Cross-Entropy Loss* (Log-Loss) tanpa pembobotan kelas (*uniform class weights*) yang dilengkapi dengan penalti regularisasi **L2 (Ridge)** untuk mengendalikan besaran bobot dan mencegah *overfitting* pada matriks fitur TF-IDF yang berdimensi tinggi dan jarang (*sparse*):
-$$\mathcal{L}(W) = -\frac{1}{N} \sum_{i=1}^{N} \sum_{c=0}^{2} y_{i,c} \log(\hat{p}_{i,c}) + \frac{1}{2C} \Vert{}W\Vert{}_2^2$$
-dengan $C = 1.0$ sebagai parameter invers kekuatan regularisasi standar yang dioptimalkan secara terpisah pada setiap *fold* pelatihan.
+*Weighted Multinomial Cross-Entropy Loss* (`class_weight='balanced'`) dengan penalti regularisasi **L2 (Ridge)**:
+$$\mathcal{L}(W) = -\frac{1}{N} \sum_{i=1}^{N} w_{y_i} \sum_{c=0}^{2} y_{i,c} \log(\hat{p}_{i,c}) + \frac{1}{2C} \Vert{}W\Vert{}_2^2$$
 
-**Parameter yang digunakan:**
+**Parameter baseline:**
 ```text
-- validation scheme         : StratifiedKFold (n_splits=5, shuffle=True, random_state=42)
+- validation scheme         : KFold (n_splits=5, shuffle=True, random_state=42)
 - max_features (TF-IDF)     : 5000
-- ngram_range (TF-IDF)      : (1, 2) (unigram & bigram)
-- C (inverse regularization): 1.0 (regularisasi L2 standar)
+- ngram_range (TF-IDF)      : (1, 2)
+- C (inverse regularization): 1.0 (default)
 - penalty                   : 'l2'
-- solver                    : 'lbfgs'
-- class_weight              : None (default / tanpa balancing)
+- class_weight              : 'balanced'
 - max_iter                  : 1000
 - random_state              : 42
 ```
 
-#### 6.1.5 Hasil Awal  **[O → P]**
+**Hyperparameter Tuning (RandomizedSearchCV):**
+- Metode: `RandomizedSearchCV` (`n_iter=20`, 5-fold CV, total **100 fit**, `n_jobs=-1`, `random_state=42`) dengan skor **rata-rata Macro F1 lintas 6 aspek**.
+- Search space:
+```text
+tfidf__max_features        : [5000, 10000, 20000, 30000]
+tfidf__ngram_range         : [(1, 1), (1, 2), (1, 3)]
+tfidf__min_df              : [1, 2, 3, 5]
+tfidf__sublinear_tf        : [True, False]
+clf__estimator__C          : [0.1, 0.3, 1, 3, 10, 30]
+clf__estimator__class_weight: ['balanced', None]
+```
+- Waktu tuning: **142,28 detik**
+- Parameter terbaik (CV Macro F1 0,7070 ± 0,0060):
+```text
+tfidf__sublinear_tf         : True
+tfidf__ngram_range          : (1, 2)
+tfidf__min_df               : 2
+tfidf__max_features         : 5000
+clf__estimator__class_weight: balanced
+clf__estimator__C           : 3
+```
 
-Evaluasi *baseline* menggunakan **5-Fold Stratified Cross-Validation** pada **Data Development (90%)** menghasilkan **Overall CV Accuracy sebesar 0.9249** dan **Overall CV Macro F1 sebesar 0.6482 ± 0.0069** (dengan konsistensi skor antar-*fold* di kisaran `0.6421` hingga `0.6615`). Pengujian lanjutan pada **Data Test terkunci (10% *unseen data*)** menghasilkan **Test Accuracy sebesar 0.9248** dan **Test Macro F1 sebesar 0.6530**, yang menunjukkan generalisasi stabil tanpa *overfitting*:
+#### 6.1.5 Hasil  **[O → P]**
 
-| Aspek | CV Macro F1 (Mean ± Std) | CV Accuracy | Test Macro F1 (10%) | Test Accuracy (10%) |
-| :--- | :---: | :---: | :---: | :---: |
-| **`aspek_kualitas`** | 0.5838 ± 0.0278 | 0.9023 | 0.5556 | 0.9042 |
-| **`aspek_bahan`** | 0.7471 ± 0.0216 | 0.9126 | 0.7674 | 0.9205 |
-| **`aspek_ukuran`** | 0.6231 ± 0.0288 | 0.9097 | 0.6518 | 0.9026 |
-| **`aspek_desain`** | 0.6291 ± 0.0041 | 0.9469 | 0.6317 | 0.9497 |
-| **`aspek_warna`** | 0.6860 ± 0.0231 | 0.9485 | 0.6904 | 0.9399 |
-| **`aspek_kenyamanan`** | 0.6204 ± 0.0059 | 0.9295 | 0.6212 | 0.9318 |
-| **RATA-RATA (OVERALL)** | **0.6482 ± 0.0069** | **0.9249** | **0.6530** | **0.9248** |
+**a) Baseline — 5-Fold CV (data latih):**
+
+| Fold | Accuracy | Macro F1 | Weighted F1 | F1 Neg (0) | F1 Neu (1) | F1 Pos (2) | Waktu |
+|:-----|:--------:|:--------:|:-----------:|:----------:|:----------:|:----------:|:-----:|
+| 1 | 0.8733 | 0.6920 | 0.8739 | 0.3797 | 0.9153 | 0.7810 | 8.19s |
+| 2 | 0.8788 | 0.7148 | 0.8791 | 0.4419 | 0.9200 | 0.7825 | 9.13s |
+| 3 | 0.8781 | 0.7079 | 0.8794 | 0.4082 | 0.9162 | 0.7994 | 7.17s |
+| 4 | 0.8783 | 0.7092 | 0.8801 | 0.4183 | 0.9171 | 0.7923 | 5.12s |
+| 5 | 0.8745 | 0.6978 | 0.8765 | 0.3905 | 0.9148 | 0.7882 | 4.39s |
+| **Rata-rata** | **0.8766 (±0.0022)** | **0.7044 (±0.0083)** | **0.8778 (±0.0023)** | **0.4077 (±0.0217)** | **0.9167 (±0.0018)** | **0.7887 (±0.0067)** | 34.64s |
+
+**b) Baseline — rincian per aspek (Test Set 20%):**
+
+| Aspek | Accuracy | Macro F1 | Weighted F1 | F1 Neg (0) | F1 Neu (1) | F1 Pos (2) |
+|:------|:--------:|:--------:|:-----------:|:----------:|:----------:|:----------:|
+| `aspek_kualitas` | 0.8873 | 0.7344 | 0.8929 | 0.4954 | 0.9344 | 0.7733 |
+| `aspek_bahan` | 0.8840 | 0.7890 | 0.8831 | 0.6250 | 0.9213 | 0.8206 |
+| `aspek_ukuran` | 0.9167 | 0.7645 | 0.9203 | 0.6308 | 0.9651 | 0.6975 |
+| `aspek_desain` | 0.8448 | 0.6232 | 0.8473 | 0.2069 | 0.8892 | 0.7734 |
+| `aspek_warna` | 0.8562 | 0.7345 | 0.8577 | 0.4762 | 0.8907 | 0.8366 |
+| `aspek_kenyamanan` | 0.8652 | 0.6475 | 0.8669 | 0.2105 | 0.9014 | 0.8305 |
+
+**c) Model tuned — 5-Fold CV (data latih):**
+
+| Fold | Accuracy | Macro F1 | Weighted F1 | F1 Neg (0) | F1 Neu (1) | F1 Pos (2) | Waktu |
+|:-----|:--------:|:--------:|:-----------:|:----------:|:----------:|:----------:|:-----:|
+| 1 | 0.8818 | 0.6990 | 0.8806 | 0.3808 | 0.9204 | 0.7958 | 5.01s |
+| 2 | 0.8851 | 0.7105 | 0.8839 | 0.4153 | 0.9252 | 0.7911 | 8.36s |
+| 3 | 0.8844 | 0.7123 | 0.8842 | 0.4081 | 0.9203 | 0.8086 | 4.42s |
+| 4 | 0.8836 | 0.7128 | 0.8844 | 0.4185 | 0.9208 | 0.7990 | 8.45s |
+| 5 | 0.8793 | 0.7005 | 0.8796 | 0.3936 | 0.9183 | 0.7896 | 6.39s |
+| **Rata-rata** | **0.8828 (±0.0021)** | **0.7070 (±0.0060)** | **0.8825 (±0.0020)** | **0.4033 (±0.0141)** | **0.9210 (±0.0023)** | **0.7968 (±0.0068)** | 33.02s |
+
+**d) Perbandingan Baseline vs Tuned (Test Set 20%, rata-rata 6 aspek):**
+
+| Metrik | Baseline | Tuned | Selisih |
+|:-------|:--------:|:-----:|:-------:|
+| Accuracy | 0.8757 | 0.8843 | +0.0086 |
+| Macro F1 | 0.7155 | 0.7277 | +0.0122 |
+| Weighted F1 | 0.8780 | 0.8853 | +0.0073 |
+| F1 Neg (0) | 0.4408 | 0.4618 | +0.0210 |
+| F1 Neu (1) | 0.9170 | 0.9235 | +0.0065 |
+| F1 Pos (2) | 0.7886 | 0.7978 | +0.0092 |
+
+**e) Model tuned — rincian per aspek (Test Set 20%):**
+
+| Aspek | Accuracy | Macro F1 | Weighted F1 | F1 Neg (0) | F1 Neu (1) | F1 Pos (2) |
+|:------|:--------:|:--------:|:-----------:|:----------:|:----------:|:----------:|
+| `aspek_kualitas` | 0.8995 | 0.7678 | 0.9025 | 0.5833 | 0.9419 | 0.7783 |
+| `aspek_bahan` | 0.8889 | 0.7923 | 0.8880 | 0.6230 | 0.9247 | 0.8292 |
+| `aspek_ukuran` | 0.9240 | 0.7733 | 0.9266 | 0.6349 | 0.9702 | 0.7148 |
+| `aspek_desain` | 0.8513 | 0.6515 | 0.8518 | 0.2857 | 0.8943 | 0.7746 |
+| `aspek_warna` | 0.8619 | 0.7348 | 0.8623 | 0.4675 | 0.8970 | 0.8398 |
+| `aspek_kenyamanan` | 0.8799 | 0.6464 | 0.8806 | 0.1765 | 0.9126 | 0.8500 |
+
+**Analisis singkat:**
+- Skor test (Macro F1 0,7155; Accuracy 0,8757) sejalan dengan skor CV (0,7044; 0,8766) sehingga baseline tidak menunjukkan *overfitting* maupun *data leakage*.
+- *Tuning* memberi perbaikan kecil namun konsisten (Macro F1 +0,0122; F1 Negatif +0,0210), dan seluruh *fold* stabil (simpangan baku ≤ 0,0083).
+- Aspek `aspek_desain` dan `aspek_kenyamanan` tetap lemah pada kelas `Negatif` (F1 0,2857 dan 0,1765) karena sampel negatifnya sangat sedikit; ini menjadi motivasi Model 2 dan Model 3.
+- Target Macro F1 > 80% (Bab 3.3) belum tercapai oleh model linear.
 
 ---
 
@@ -456,9 +510,8 @@ y_te_pred = best_advanced_model.predict(X_te_full_vec)
 
 **Parameter yang digunakan:**
 ```
-[Tuliskan parameter penting, contoh:]
 - n_estimators: 200 (sebelum tuning) / 100 (hasil tuning)
-- max_depth: 0.05 (sebelum tuning) / 0.05 (hasil tuning)
+- learning_rate: 0.05 (sebelum tuning) / 0.05 (hasil tuning)
 - num_leaves: 31 (sebelum tuning) / 15 (hasil tuning)
 - min_child_samples: 3 (sebelum tuning) / 3 (hasil tuning)
 - class_weight: bobot terukur (smoothed_weights berbasis akar kuadrat invers frekuensi kelas [0, 1, 2] pada data latih tiap fold maupun full train)
@@ -470,7 +523,7 @@ y_te_pred = best_advanced_model.predict(X_te_full_vec)
 - Search space: [n_estimators: [100, 200], learning_rate: [0.05, 0.1], num_leaves: [15, 31], min_child_samples: [3, 5]]
 - Skema validasi: [Split validasi internal dari data latih (80% train / 20% val internal) saat seleksi 3 kandidat (116,52s), lalu diverifikasi dengan 5-Fold Cross-Validation pada seluruh data latih (80% split Bab 5) dan diuji pada Test Set (20% hold-out).]
 - Best parameters: [{'num_leaves': 15, 'n_estimators': 100, 'min_child_samples': 3, 'learning_rate': 0.05} (waktu tuning 116,52s)]
-- Skor validasi sebelum vs sesudah tuning:[Mean Accuracy: 0.9035 (±0.0055) → 0.9054 (±0.0032), Mean Macro F1: 0.7110 (±0.0143) → 0.7321 (±0.0161), Mean Weighted F1: 0.9003 → 0.9033, Mean F1 Negatif (0): 0.3682 (±0.0358) → 0.4284 (±0.0454). Skor Test Set (20% Hold-out — Model Hasil Tuning): Accuracy 0.9067, Macro F1 0.7288, Weighted F1 0.9048, F1 Negatif (0) 0.4183, F1 Netral (1) 0.9403, dan F1 Positif (2) 0.8279 (35,56s).]
+- Skor validasi sebelum vs sesudah tuning: [Mean Accuracy: 0.9035 (±0.0055) → 0.9054 (±0.0032), Mean Macro F1: 0.7110 (±0.0143) → 0.7321 (±0.0161), Mean Weighted F1: 0.9003 → 0.9033, Mean F1 Negatif (0): 0.3682 (±0.0358) → 0.4284 (±0.0454). Skor Test Set (20% Hold-out — Model Hasil Tuning): Accuracy 0.9067, Macro F1 0.7288, Weighted F1 0.9048, F1 Negatif (0) 0.4183, F1 Netral (1) 0.9403, dan F1 Positif (2) 0.8279 (35,56s).]
 
 #### 6.2.5 Kontrol Overfitting  **[O]**
 [Overfitting ditekan dengan membatasi jumlah daun pohon (num_leaves=15), mengatur jumlah minimal sampel di tiap daun (min_child_samples=5), memakai learning rate yang terkendali (0.1), menjaga kata negasi saat preprocessing (preprocess_text), serta melakukan fit TF-IDF (ngram_range=(1, 2), max_features=10000) dan penghitungan bobot kelas hanya pada data latih di tiap fold maupun saat pelatihan penuh.]
@@ -493,8 +546,6 @@ Pada evaluasi **5-Fold Cross-Validation** (Sebelum Tuning: `433.06s`; Sesudah Tu
 | **Sesudah Tuning — Fold 5** | `0.9035` | `0.7035` | `0.9011` | `0.3487` | `0.9379` | `0.8239` | `26.13s` |
 | **Rata-rata 5-Fold (Sesudah Tuning)** | **`0.9054 (±0.0032)`** | **`0.7321 (±0.0161)`** | **`0.9033`** | **`0.4284 (±0.0454)`** | **`0.9387`** | **`0.8294`** | `133.38s` |
 | **Test Set (20% Hold-out — Tuned)** | **`0.9067`** | **`0.7288`** | **`0.9048`** | **`0.4183`** | **`0.9403`** | **`0.8279`** | `35.56s` |
-
-**[Tuliskan hasil pada validation set; evaluasi akhir dijelaskan di Bab 7]**
 
 ---
 
@@ -530,22 +581,9 @@ Pada evaluasi **5-Fold Cross-Validation** (Sebelum Tuning: `433.06s`; Sesudah Tu
 | `4` | **Dropout** | `Dropout(p=0.3)` | Mengurangi *overfitting* sebelum lapisan klasifikasi |
 | `5` | **Output Head (6 Aspek)** | `ModuleList` (`6 x Linear(768, 3)`) → `(batch_size, 6, 3)` | Logit 3 kelas sentimen untuk 6 aspek |
 
-[Jelaskan arsitektur secara detail atau buat tabel]
-
-**Contoh:**
 ```
-1. Input Layer: shape (224, 224, 3)
-2. Conv2D: 32 filters, kernel (3,3), activation='relu'
-3. MaxPooling2D: pool size (2,2)
-4. Conv2D: 64 filters, kernel (3,3), activation='relu'
-5. MaxPooling2D: pool size (2,2)
-6. Flatten
-7. Dense: 128 units, activation='relu'
-8. Dropout: 0.5
-9. Dense: 10 units, activation='softmax'
-
-Total parameters: [124,455,186]
-Trainable parameters: [124,455,186]
+Total parameters: 124,455,186
+Trainable parameters: 124,455,186
 ```
 
 #### 6.3.3 Input & Preprocessing Khusus  **[M]**
@@ -573,12 +611,12 @@ Trainable parameters: [124,455,186]
 
 | Eksperimen | Learning Rate | Batch Size | Regularisasi | Val Loss | Val Metric |
 |------------|---------------|------------|--------------|----------|------------|
-| Exp-1 | [ 2e-5 ] | [16] | [Dropout(0.3), weight_decay=0.01, grad clip 1.0] | [0.0942] | [Macro F1: 0.8347 | Acc: 0.9713] |
-| Exp-2 | [ 3e-5 ] | [32] | [Dropout(0.3), weight_decay=0.01, grad clip 1.0] | [0.0966] | [Macro F1: 0.8418 | Acc: 0.9697] |
+| Exp-1 | [ 2e-5 ] | [16] | [Dropout(0.3), weight_decay=0.01, grad clip 1.0] | [0.0942] | [Macro F1: 0.8347 / Acc: 0.9713] |
+| Exp-2 | [ 3e-5 ] | [32] | [Dropout(0.3), weight_decay=0.01, grad clip 1.0] | [0.0966] | [Macro F1: 0.8418 / Acc: 0.9697] |
 
 #### 6.3.5 Implementasi (Ringkas)  **[M + O]**
 
-**Framework:** TensorFlow/Keras / PyTorch
+**Framework:** PyTorch
 ```python
 import torch
 import torch.nn as nn
@@ -586,7 +624,6 @@ from transformers import AutoModel
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-# 1. Definisi Multi-Head IndoBERT untuk 6 aspek x 3 kelas sentimen
 class MultiHeadIndoBERT(nn.Module):
     def __init__(self, model_name="indobenchmark/indobert-base-p1", num_aspects=6, num_classes=3, dropout_rate=0.3):
         super().__init__()
@@ -602,7 +639,6 @@ class MultiHeadIndoBERT(nn.Module):
         dropped = self.dropout(pooled)
         return torch.stack([head(dropped) for head in self.heads], dim=1)
 
-# 2. Pindahkan ke GPU/CPU & latih per epoch dengan AdamW + CrossEntropyLoss
 model = MultiHeadIndoBERT().to(device)
 criterion = nn.CrossEntropyLoss()
 optimizer = torch.optim.AdamW(model.parameters(), lr=2e-5, weight_decay=0.01)
@@ -616,11 +652,12 @@ optimizer = torch.optim.AdamW(model.parameters(), lr=2e-5, weight_decay=0.01)
 **Computational Resource:**  
 [GPU (Tesla T4), Google Colab]
 
-**Training History Visualization:**
+**Training History:**
 
 [Exp-1 (lr=2e-5, batch=16): Epoch 1 (Train Loss: 0.3246, Val Loss: 0.1285, Val Acc: 0.9564, Val Macro F1: 0.7696) → Epoch 2 (Train Loss: 0.1026, Val Loss: 0.1076, Val Acc: 0.9659, Val Macro F1: 0.7968) → Epoch 3 (Train Loss: 0.0624, Val Loss: 0.0942, Val Acc: 0.9713, Val Macro F1: 0.8347).]
 
 [Exp-2 (lr=3e-5, batch=32): Epoch 1 (Train Loss: 0.3339, Val Loss: 0.1578, Val Acc: 0.9478, Val Macro F1: 0.7769) → Epoch 2 (Train Loss: 0.1067, Val Loss: 0.1047, Val Acc: 0.9640, Val Macro F1: 0.8233) → Epoch 3 (Train Loss: 0.0635, Val Loss: 0.0966, Val Acc: 0.9697, Val Macro F1: 0.8418).]
+
 **Contoh visualisasi yang WAJIB:**
 1. **Training & Validation Loss** per epoch
 2. **Training & Validation Accuracy/Metric** per epoch
@@ -633,24 +670,15 @@ optimizer = torch.optim.AdamW(model.parameters(), lr=2e-5, weight_decay=0.01)
 
 #### 6.3.7 Model Summary
 ```
-[Total parameters    : 124,455,186
+Total parameters    : 124,455,186
 Trainable parameters: 124,455,186
 MultiHeadIndoBERT(
-  (encoder): BertModel(
-    (embeddings): BertEmbeddings(
-      (word_embeddings): Embedding(50000, 768, padding_idx=0)
-      (position_embeddings): Embedding(512, 768)
-      (token_type_embeddings): Embedding(2, 768)
-      (LayerNorm): LayerNorm((768,), eps=1e-12, elementwise_affine=True, bias=True)
-      (dropout): Dropout(p=0.1, inplace=False)
-    )
-    ...
-  )
+  (encoder): BertModel(...)
   (dropout): Dropout(p=0.3, inplace=False)
   (heads): ModuleList(
     (0-5): 6 x Linear(in_features=768, out_features=3, bias=True)
   )
-)]
+)
 ```
 ---
 
@@ -658,47 +686,9 @@ MultiHeadIndoBERT(
 
 ### 7.1 Metrik Evaluasi
 
-**Pilih metrik yang sesuai dengan jenis tugas:**
+Metrik untuk klasifikasi teks multi-output: **Accuracy**, **Macro F1-Score** (metrik utama), **Weighted F1**, serta **F1 per kelas** (Negatif/Netral/Positif). Seluruh metrik dihitung per aspek lalu dirata-ratakan lintas 6 aspek.
 
-#### **Untuk Klasifikasi:**
-- **Accuracy**: Proporsi prediksi yang benar
-- **Precision**: TP / (TP + FP)
-- **Recall**: TP / (TP + FN)
-- **F1-Score**: Harmonic mean dari precision dan recall
-- **ROC-AUC**: Area under ROC curve
-- **Confusion Matrix**: Visualisasi prediksi
-
-#### **Untuk Regresi:**
-- **MSE (Mean Squared Error)**: Rata-rata kuadrat error
-- **RMSE (Root Mean Squared Error)**: Akar dari MSE
-- **MAE (Mean Absolute Error)**: Rata-rata absolute error
-- **R² Score**: Koefisien determinasi
-- **MAPE (Mean Absolute Percentage Error)**: Error dalam persentase
-
-#### **Untuk NLP (Text Classification):**
-- **Accuracy**
-- **F1-Score** (terutama untuk imbalanced data)
-- **Precision & Recall**
-- **Perplexity** (untuk language models)
-
-#### **Untuk Computer Vision:**
-- **Accuracy**
-- **IoU (Intersection over Union)** - untuk object detection/segmentation
-- **Dice Coefficient** - untuk segmentation
-- **mAP (mean Average Precision)** - untuk object detection
-
-#### **Untuk Clustering:**
-- **Silhouette Score**
-- **Davies-Bouldin Index**
-- **Calinski-Harabasz Index**
-
-#### **Untuk Recommender System:**
-- **RMSE**
-- **Precision@K**
-- **Recall@K**
-- **NDCG (Normalized Discounted Cumulative Gain)**
-
-**Justifikasi pemilihan metrik:** [Mengapa metrik ini selaras dengan Objective di Bab 3.2? Mengapa accuracy saja cukup/tidak cukup?]
+**Justifikasi pemilihan metrik:** *Accuracy* saja tidak cukup karena kelas `Netral` mendominasi (±60%–87%); model yang selalu menebak `Netral` tetap mendapat akurasi tinggi. *Macro F1* memperlakukan ketiga kelas sama penting sehingga selaras dengan Objective di Bab 3.2, sedangkan F1 kelas `Negatif` menunjukkan kemampuan mendeteksi keluhan pelanggan.
 
 ### 7.2 Hasil Evaluasi Model (pada Test Set)
 
@@ -706,13 +696,19 @@ MultiHeadIndoBERT(
 
 #### 7.2.1 Model 1 (Baseline)
 
-**Metrik:**
+**Metrik (Test Set 20%, rata-rata 6 aspek):**
 ```
-[Tuliskan hasil metrik, contoh:]
-- Accuracy: 0.75
-- Precision: 0.73
-- Recall: 0.76
-- F1-Score: 0.74
+Baseline (LR balanced):
+- Accuracy   : 0.8757
+- Macro F1   : 0.7155
+- Weighted F1: 0.8780
+- F1 Negatif : 0.4408 | F1 Netral: 0.9170 | F1 Positif: 0.7886
+
+Baseline Tuned (RandomizedSearchCV):
+- Accuracy   : 0.8843
+- Macro F1   : 0.7277
+- Weighted F1: 0.8853
+- F1 Negatif : 0.4618 | F1 Netral: 0.9235 | F1 Positif: 0.7978
 ```
 
 **Confusion Matrix / Visualization:**  
@@ -720,28 +716,25 @@ MultiHeadIndoBERT(
 
 #### 7.2.2 Model 2 (Advanced/ML)
 
-**Metrik:**
+**Metrik (Test Set 20%, Tuned):**
 ```
-- Accuracy: 0.85
-- Precision: 0.84
-- Recall: 0.86
-- F1-Score: 0.85
+- Accuracy   : 0.9067
+- Macro F1   : 0.7288
+- Weighted F1: 0.9048
+- F1 Negatif : 0.4183 | F1 Netral: 0.9403 | F1 Positif: 0.8279
 ```
 
 **Confusion Matrix / Visualization:**  
 [Insert gambar jika ada]
 
 **Feature Importance (jika applicable):**  
-[Insert plot feature importance untuk tree-based models]
+[Insert plot feature importance]
 
 #### 7.2.3 Model 3 (Deep Learning)
 
 **Metrik:**
 ```
-- Accuracy: 0.89
-- Precision: 0.88
-- Recall: 0.90
-- F1-Score: 0.89
+[Isi dengan hasil evaluasi test set Multi-Head IndoBERT]
 ```
 
 **Confusion Matrix / Visualization:**  
@@ -755,48 +748,34 @@ MultiHeadIndoBERT(
 
 ### 7.3 Perbandingan Ketiga Model
 
-**Tabel Perbandingan:**
+| Model | Accuracy | Macro F1 | Weighted F1 | F1 Negatif | Training Time |
+|-------|:--------:|:--------:|:-----------:|:----------:|:-------------:|
+| Baseline (LR balanced) | 0.8757 | 0.7155 | 0.8780 | 0.4408 | ~7 s/fold (34,64 s 5-fold) |
+| Baseline Tuned (LR) | 0.8843 | 0.7277 | 0.8853 | 0.4618 | 142,28 s (tuning) + 33,02 s (5-fold) |
+| Advanced (LightGBM Chain, tuned) | 0.9067 | 0.7288 | 0.9048 | 0.4183 | 35,56 s (full fit) |
+| Deep Learning (Multi-Head IndoBERT) | [isi dari test set] | [isi] | [isi] | [isi] | 313,91 – 347,59 s |
 
-| Model | Accuracy | Precision | Recall | F1-Score | Training Time | Inference Time |
-|-------|----------|-----------|--------|----------|---------------|----------------|
-| Baseline (Model 1) | 0.75 | 0.73 | 0.76 | 0.74 | 2s | 0.01s |
-| Advanced (Model 2) | 0.85 | 0.84 | 0.86 | 0.85 | 30s | 0.05s |
-| Deep Learning (Model 3) | 0.89 | 0.88 | 0.90 | 0.89 | 15min | 0.1s |
+> Catatan: skor IndoBERT di Bab 6.3.4 (Val Macro F1 0,8347 / 0,8418) adalah skor *validation set*; isi tabel ini dari evaluasi *test set*.
 
 **Visualisasi Perbandingan:**  
 [Insert bar chart atau plot perbandingan metrik]
 
 ### 7.4 Analisis Hasil
 
-**Interpretasi:**
-
-1. **Model Terbaik:**  
-   [Sebutkan model mana yang terbaik dan mengapa]
-
-2. **Perbandingan dengan Baseline:**  
-   [Jelaskan peningkatan performa dari baseline ke model lainnya]
-
-3. **Trade-off:**  
-   [Jelaskan trade-off antara performa vs kompleksitas vs waktu training]
-
-4. **Error Analysis:**  
-   [Jelaskan jenis kesalahan yang sering terjadi, kasus yang sulit diprediksi]
-
-5. **Overfitting/Underfitting & Generalization Gap:**  
-   [Bandingkan performa train vs validation vs test; analisis apakah model overfitting atau underfitting]
-
-6. **Kesesuaian Inductive Bias:**  
-   [Apakah asumsi tiap model (Bab 6.x.2) terbukti sesuai dengan data? Jelaskan dengan bukti hasil]
+1. **Model Terbaik:** [Sebutkan model terbaik dan mengapa]
+2. **Perbandingan dengan Baseline:** Baseline tuned memperbaiki baseline sebesar +0,0122 Macro F1 dan +0,0210 F1 Negatif. LightGBM menaikkan Accuracy ke 0,9067 namun F1 Negatif (0,4183) lebih rendah daripada LR tuned (0,4618). [Lengkapi dengan perbandingan terhadap IndoBERT]
+3. **Trade-off:** [Jelaskan trade-off performa vs kompleksitas vs waktu training]
+4. **Error Analysis:** Kesalahan paling sering terjadi pada kelas `Negatif` di `aspek_desain` dan `aspek_kenyamanan` (F1 Negatif baseline 0,2069 dan 0,2105), yang hanya memiliki 53 dan 63 sampel negatif pada data latih. [Tambahkan contoh prediksi salah]
+5. **Overfitting/Underfitting & Generalization Gap:** Pada baseline, skor CV (Macro F1 0,7044) dan test (0,7155) berdekatan, sehingga generalisasi stabil. [Lengkapi untuk model lain]
+6. **Kesesuaian Inductive Bias:** Asumsi linear dan independensi antar-aspek pada baseline cocok untuk aspek dengan kata kunci eksplisit (`aspek_bahan`, `aspek_ukuran`), tetapi kurang cocok untuk keluhan minoritas dan kalimat majemuk. [Lengkapi]
 
 ### 7.5 Umpan Balik Lifecycle (Iterasi L → M → O)
 
-Jelaskan minimal **satu** iterasi perbaikan berdasarkan hasil evaluasi:
-
 | Temuan dari Evaluasi [P] | Tahap yang Diperbaiki | Tindakan | Dampak pada Metrik |
 |--------------------------|-----------------------|----------|--------------------|
-| [misal: recall kelas minoritas rendah] | [L] data | [misal: class weight / SMOTE] | [ ... ] |
-| [misal: gap train-val besar] | [O] optimasi | [misal: tambah dropout, early stopping] | [ ... ] |
-| [misal: model terlalu sederhana] | [M] desain | [misal: tambah layer / ganti arsitektur] | [ ... ] |
+| Recall/F1 kelas `Negatif` rendah pada baseline | [L] data / [O] optimasi | `class_weight='balanced'` dan tuning (`RandomizedSearchCV`) | Macro F1 uji 0,7155 → 0,7277; F1 Negatif 0,4408 → 0,4618 |
+| Model linear tidak membaca konteks dan interaksi non-linear | [M] desain | Ganti ke LightGBM `ClassifierChain` dan IndoBERT | Macro F1 LightGBM 0,7288; IndoBERT [isi dari test set] |
+| [temuan lain] | [ ... ] | [ ... ] | [ ... ] |
 
 ---
 
@@ -811,17 +790,17 @@ Jelaskan minimal **satu** iterasi perbaikan berdasarkan hasil evaluasi:
 [Jelaskan mengapa model tersebut lebih unggul]
 
 **Pencapaian Goals:**  
-[Apakah goals di Section 3.3 tercapai? Jelaskan]
+[Apakah goals di Section 3.3 tercapai? Model linear baseline maupun tuned (Macro F1 0,7155 dan 0,7277) belum mencapai target > 80%; lengkapi untuk model lain]
 
 ### 8.2 Key Insights
 
 **Insight dari Data:**
-- [Insight 1]
-- [Insight 2]
+- Ketimpangan kelas ekstrem: kelas `Negatif` hanya 53–216 sampel per aspek dari 4.896 data latih.
+- 1.032 dari 6.120 ulasan bersih tidak membahas aspek apa pun (semua aspek `netral`).
 - [Insight 3]
 
 **Insight dari Modeling:**
-- [Insight 1]
+- Pembobotan kelas dan tuning memberi peningkatan kecil namun konsisten pada model linear.
 - [Insight 2]
 
 ### 8.3 Ringkasan per Tahap Lifecycle
@@ -847,9 +826,6 @@ Jelaskan minimal **satu** iterasi perbaikan berdasarkan hasil evaluasi:
 ---
 
 ## 9. FUTURE WORK (Opsional)
-
-Saran pengembangan untuk proyek selanjutnya:
-** Centang Sesuai dengan saran anda **
 
 **Data:**
 - [ ] Mengumpulkan lebih banyak data
@@ -908,39 +884,30 @@ project/
 
 ### 10.2 Environment & Dependencies
 
-**Python Version:** [3.8 / 3.9 / 3.10 / 3.11]
+**Python Version:** 3.13 (Google Colab)
 
-**Main Libraries & Versions:**
+**Main Libraries (versi pada Colab):**
 ```
-numpy==1.24.3
-pandas==2.0.3
-scikit-learn==1.3.0
-matplotlib==3.7.2
-seaborn==0.12.2
-
-# Deep Learning Framework (pilih salah satu)
-tensorflow==2.14.0  # atau
-torch==2.1.0        # PyTorch
-
-# Additional libraries (sesuaikan)
-xgboost==1.7.6
-lightgbm==4.0.0
-opencv-python==4.8.0  # untuk computer vision
-nltk==3.8.1           # untuk NLP
-transformers==4.30.0  # untuk BERT, dll
+numpy==2.4.6 (>=1.26.0)
+pandas==2.2.3
+openpyxl==3.1.5
+scikit-learn
+lightgbm
+torch
+transformers
+Sastrawi (opsional)
+playwright==1.65.2 (terpasang di notebook baseline)
 ```
 
 ### 10.3 Reproducibility Checklist
-- [ ] Random seed ditetapkan (misal 42) di semua library
+- [x] Random seed ditetapkan (`random_state=42`) pada split, KFold, dan model
 - [ ] Notebook dapat dijalankan ulang dari awal sampai akhir
-- [ ] Test set tidak dipakai saat training/tuning
-- [ ] Versi library tercatat
+- [x] Test set tidak dipakai saat training/tuning (tuning dan CV hanya pada data latih)
+- [x] Versi library tercatat
 
 ---
 
 ## 11. TIMELINE PENGERJAAN (6 MINGGU)
-
-Pengerjaan mengikuti urutan lifecycle L → M → O → P dengan satu iterasi perbaikan. Rincian tugas per minggu ada di file panduan terpisah: **Panduan_Tahapan_6_Minggu.md**.
 
 | Minggu | Fokus Lifecycle | Aktivitas | Deliverable / Checkpoint |
 |--------|-----------------|-----------|--------------------------|
@@ -950,10 +917,6 @@ Pengerjaan mengikuti urutan lifecycle L → M → O → P dengan satu iterasi pe
 | **4** | **M → O** | Tuning Model 2; desain arsitektur Model 3 (deep learning) dan training pertama (Bab 6.2.4, 6.3.1–6.3.5) | Model DL berjalan end-to-end (training awal) |
 | **5** | **O** – Optimization | Optimasi Model 3: eksperimen learning rate/batch size/regularisasi, plot loss/metric, diagnosis konvergensi (Bab 6.3.4–6.3.7) | Model DL terlatih (≥10 epoch) + tabel eksperimen. **Checkpoint 3** |
 | **6** | **P** – Predict & Evaluate | Evaluasi test set, perbandingan 3 model, error analysis, iterasi perbaikan, kesimpulan, video, finalisasi repo (Bab 7–10) | Laporan final + GitHub + video + presentasi |
-
-**Catatan untuk dosen:**
-- Enam minggu memberi ruang tambahan untuk tahap Optimization, tempat mahasiswa biasanya paling banyak mengalami kendala (training deep learning, tuning, overfitting).
-- Tiga checkpoint (akhir minggu 1, 3, dan 5) membantu mendeteksi keterlambatan lebih awal.
 
 ---
 
@@ -972,8 +935,6 @@ Pengerjaan mengikuti urutan lifecycle L → M → O → P dengan satu iterasi pe
 | Video pembahasan & kualitas penulisan laporan | – | 5% |
 | **Total** | | **100%** |
 
-> Bobot dapat disesuaikan dengan kebijakan mata kuliah.
-
 ---
 
 ## LAMPIRAN A. SDGs SEBAGAI SUMBER IDE
@@ -981,11 +942,10 @@ Pengerjaan mengikuti urutan lifecycle L → M → O → P dengan satu iterasi pe
 Referensi resmi: [Transforming our world: the 2030 Agenda for Sustainable Development](https://sdgs.un.org/2030agenda)
 
 **Aturan ide:**
-- Ide **harus berasal dari mahasiswa**, bukan dari daftar contoh di bawah. Contoh hanya inspirasi.
+- Ide **harus berasal dari mahasiswa**, bukan dari daftar contoh. Contoh hanya inspirasi.
 - Pilih **satu** SDG utama dan sebutkan target (nomor target) yang relevan.
-- Masalah harus nyata, spesifik, dan dapat dirumuskan sebagai tugas ML (klasifikasi, regresi, forecasting, dll.).
-- Dataset harus tersedia (publik atau dikumpulkan sendiri secara etis) dan cukup untuk melatih tiga model, termasuk deep learning.
-- Disarankan setiap mahasiswa/kelompok memiliki ide yang berbeda; dosen memeriksa di Checkpoint 1.
+- Masalah harus nyata, spesifik, dan dapat dirumuskan sebagai tugas ML.
+- Dataset harus tersedia dan cukup untuk melatih tiga model, termasuk deep learning.
 
 | SDG | Nama (Indonesia) | Contoh arah ide ML (inspirasi) |
 |-----|------------------|--------------------------------|
@@ -1023,10 +983,3 @@ Referensi resmi: [Transforming our world: the 2030 Agenda for Sustainable Develo
 | Rencana tiga model (baseline / advanced / deep learning) | [ ... ] |
 | Risiko & pertimbangan etika (bias, privasi) | [ ... ] |
 | Referensi awal (minimal 2) | [ ... ] |
-
-**Kriteria persetujuan dosen:**
-- [ ] Ide berasal dari mahasiswa dan tidak duplikat
-- [ ] Selaras jelas dengan satu SDG dan targetnya
-- [ ] Dapat dirumuskan sebagai masalah ML dengan target yang jelas
-- [ ] Dataset tersedia, legal/etis digunakan, dan cukup besar
-- [ ] Layak untuk tiga model termasuk deep learning dalam 6 minggu
