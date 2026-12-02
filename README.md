@@ -343,13 +343,43 @@ final_model = buat_pipeline().fit(X_train, y_train)
 y_pred_test = final_model.predict(X_test)
 ```
 
+**Output implementasi (baseline, belum tuning):**
+
+*5-Fold Cross-Validation (data latih):*
+
+| Fold | Accuracy | Macro F1 | Weighted F1 | F1 Neg (0) | F1 Neu (1) | F1 Pos (2) | Waktu |
+|:-----|:--------:|:--------:|:-----------:|:----------:|:----------:|:----------:|:-----:|
+| 1 | 0.8733 | 0.6920 | 0.8739 | 0.3797 | 0.9153 | 0.7810 | 8.19s |
+| 2 | 0.8788 | 0.7148 | 0.8791 | 0.4419 | 0.9200 | 0.7825 | 9.13s |
+| 3 | 0.8781 | 0.7079 | 0.8794 | 0.4082 | 0.9162 | 0.7994 | 7.17s |
+| 4 | 0.8783 | 0.7092 | 0.8801 | 0.4183 | 0.9171 | 0.7923 | 5.12s |
+| 5 | 0.8745 | 0.6978 | 0.8765 | 0.3905 | 0.9148 | 0.7882 | 4.39s |
+| **Rata-rata** | **0.8766 (±0.0022)** | **0.7044 (±0.0083)** | **0.8778 (±0.0023)** | **0.4077 (±0.0217)** | **0.9167 (±0.0018)** | **0.7887 (±0.0067)** | 34.64s |
+
+*Evaluasi Test Set (20% hold-out, rata-rata 6 aspek):*
+
+| Accuracy | Macro F1 | Weighted F1 | F1 Neg (0) | F1 Neu (1) | F1 Pos (2) |
+|:--------:|:--------:|:-----------:|:----------:|:----------:|:----------:|
+| 0.8757 | 0.7155 | 0.8780 | 0.4408 | 0.9170 | 0.7886 |
+
+*Rincian per aspek (Test Set 20%):*
+
+| Aspek | Accuracy | Macro F1 | Weighted F1 | F1 Neg (0) | F1 Neu (1) | F1 Pos (2) |
+|:------|:--------:|:--------:|:-----------:|:----------:|:----------:|:----------:|
+| `aspek_kualitas` | 0.8873 | 0.7344 | 0.8929 | 0.4954 | 0.9344 | 0.7733 |
+| `aspek_bahan` | 0.8840 | 0.7890 | 0.8831 | 0.6250 | 0.9213 | 0.8206 |
+| `aspek_ukuran` | 0.9167 | 0.7645 | 0.9203 | 0.6308 | 0.9651 | 0.6975 |
+| `aspek_desain` | 0.8448 | 0.6232 | 0.8473 | 0.2069 | 0.8892 | 0.7734 |
+| `aspek_warna` | 0.8562 | 0.7345 | 0.8577 | 0.4762 | 0.8907 | 0.8366 |
+| `aspek_kenyamanan` | 0.8652 | 0.6475 | 0.8669 | 0.2105 | 0.9014 | 0.8305 |
+
 #### 6.1.4 Optimization: Objective, Hyperparameter & Regularisasi  **[O]**
 
 **Objective/loss yang dioptimalkan:**  
 *Weighted Multinomial Cross-Entropy Loss* (`class_weight='balanced'`) dengan penalti regularisasi **L2 (Ridge)**:
 $$\mathcal{L}(W) = -\frac{1}{N} \sum_{i=1}^{N} w_{y_i} \sum_{c=0}^{2} y_{i,c} \log(\hat{p}_{i,c}) + \frac{1}{2C} \Vert{}W\Vert{}_2^2$$
 
-**Parameter baseline:**
+**Parameter baseline (sebelum tuning):**
 ```text
 - validation scheme         : KFold (n_splits=5, shuffle=True, random_state=42)
 - max_features (TF-IDF)     : 5000
@@ -372,42 +402,13 @@ tfidf__sublinear_tf        : [True, False]
 clf__estimator__C          : [0.1, 0.3, 1, 3, 10, 30]
 clf__estimator__class_weight: ['balanced', None]
 ```
-- Waktu tuning: **142,28 detik**
-- Parameter terbaik (CV Macro F1 0,7070 ± 0,0060):
-```text
-tfidf__sublinear_tf         : True
-tfidf__ngram_range          : (1, 2)
-tfidf__min_df               : 2
-tfidf__max_features         : 5000
-clf__estimator__class_weight: balanced
-clf__estimator__C           : 3
-```
+- Waktu tuning dan parameter terpilih ditampilkan pada **output akhir** di Bab 6.1.5.
 
-#### 6.1.5 Hasil  **[O → P]**
+#### 6.1.5 Hasil (Model Tuned)  **[O → P]**
 
-**a) Baseline — 5-Fold CV (data latih):**
+Seluruh hasil di bagian ini adalah model **setelah tuning**. Hasil sebelum tuning ada pada output implementasi di Bab 6.1.3, dan perbandingan keduanya ada di Bab 7.2.1 dan 7.3.
 
-| Fold | Accuracy | Macro F1 | Weighted F1 | F1 Neg (0) | F1 Neu (1) | F1 Pos (2) | Waktu |
-|:-----|:--------:|:--------:|:-----------:|:----------:|:----------:|:----------:|:-----:|
-| 1 | 0.8733 | 0.6920 | 0.8739 | 0.3797 | 0.9153 | 0.7810 | 8.19s |
-| 2 | 0.8788 | 0.7148 | 0.8791 | 0.4419 | 0.9200 | 0.7825 | 9.13s |
-| 3 | 0.8781 | 0.7079 | 0.8794 | 0.4082 | 0.9162 | 0.7994 | 7.17s |
-| 4 | 0.8783 | 0.7092 | 0.8801 | 0.4183 | 0.9171 | 0.7923 | 5.12s |
-| 5 | 0.8745 | 0.6978 | 0.8765 | 0.3905 | 0.9148 | 0.7882 | 4.39s |
-| **Rata-rata** | **0.8766 (±0.0022)** | **0.7044 (±0.0083)** | **0.8778 (±0.0023)** | **0.4077 (±0.0217)** | **0.9167 (±0.0018)** | **0.7887 (±0.0067)** | 34.64s |
-
-**b) Baseline — rincian per aspek (Test Set 20%):**
-
-| Aspek | Accuracy | Macro F1 | Weighted F1 | F1 Neg (0) | F1 Neu (1) | F1 Pos (2) |
-|:------|:--------:|:--------:|:-----------:|:----------:|:----------:|:----------:|
-| `aspek_kualitas` | 0.8873 | 0.7344 | 0.8929 | 0.4954 | 0.9344 | 0.7733 |
-| `aspek_bahan` | 0.8840 | 0.7890 | 0.8831 | 0.6250 | 0.9213 | 0.8206 |
-| `aspek_ukuran` | 0.9167 | 0.7645 | 0.9203 | 0.6308 | 0.9651 | 0.6975 |
-| `aspek_desain` | 0.8448 | 0.6232 | 0.8473 | 0.2069 | 0.8892 | 0.7734 |
-| `aspek_warna` | 0.8562 | 0.7345 | 0.8577 | 0.4762 | 0.8907 | 0.8366 |
-| `aspek_kenyamanan` | 0.8652 | 0.6475 | 0.8669 | 0.2105 | 0.9014 | 0.8305 |
-
-**c) Model tuned — 5-Fold CV (data latih):**
+**a) Model tuned — 5-Fold CV (data latih):**
 
 | Fold | Accuracy | Macro F1 | Weighted F1 | F1 Neg (0) | F1 Neu (1) | F1 Pos (2) | Waktu |
 |:-----|:--------:|:--------:|:-----------:|:----------:|:----------:|:----------:|:-----:|
@@ -418,18 +419,13 @@ clf__estimator__C           : 3
 | 5 | 0.8793 | 0.7005 | 0.8796 | 0.3936 | 0.9183 | 0.7896 | 6.39s |
 | **Rata-rata** | **0.8828 (±0.0021)** | **0.7070 (±0.0060)** | **0.8825 (±0.0020)** | **0.4033 (±0.0141)** | **0.9210 (±0.0023)** | **0.7968 (±0.0068)** | 33.02s |
 
-**d) Perbandingan Baseline vs Tuned (Test Set 20%, rata-rata 6 aspek):**
+**b) Model tuned — Test Set (20% hold-out, rata-rata 6 aspek):**
 
-| Metrik | Baseline | Tuned | Selisih |
-|:-------|:--------:|:-----:|:-------:|
-| Accuracy | 0.8757 | 0.8843 | +0.0086 |
-| Macro F1 | 0.7155 | 0.7277 | +0.0122 |
-| Weighted F1 | 0.8780 | 0.8853 | +0.0073 |
-| F1 Neg (0) | 0.4408 | 0.4618 | +0.0210 |
-| F1 Neu (1) | 0.9170 | 0.9235 | +0.0065 |
-| F1 Pos (2) | 0.7886 | 0.7978 | +0.0092 |
+| Accuracy | Macro F1 | Weighted F1 | F1 Neg (0) | F1 Neu (1) | F1 Pos (2) |
+|:--------:|:--------:|:-----------:|:----------:|:----------:|:----------:|
+| 0.8843 | 0.7277 | 0.8853 | 0.4618 | 0.9235 | 0.7978 |
 
-**e) Model tuned — rincian per aspek (Test Set 20%):**
+**c) Model tuned — rincian per aspek (Test Set 20%):**
 
 | Aspek | Accuracy | Macro F1 | Weighted F1 | F1 Neg (0) | F1 Neu (1) | F1 Pos (2) |
 |:------|:--------:|:--------:|:-----------:|:----------:|:----------:|:----------:|
@@ -441,9 +437,25 @@ clf__estimator__C           : 3
 | `aspek_kenyamanan` | 0.8799 | 0.6464 | 0.8806 | 0.1765 | 0.9126 | 0.8500 |
 
 **Analisis singkat:**
-- Skor test (Macro F1 0,7155; Accuracy 0,8757) sejalan dengan skor CV (0,7044; 0,8766) sehingga baseline tidak menunjukkan *overfitting* maupun *data leakage*.
-- *Tuning* memberi perbaikan kecil namun konsisten (Macro F1 +0,0122; F1 Negatif +0,0210), dan seluruh *fold* stabil (simpangan baku ≤ 0,0083).
-- Aspek `aspek_desain` dan `aspek_kenyamanan` tetap lemah pada kelas `Negatif` (F1 0,2857 dan 0,1765) karena sampel negatifnya sangat sedikit; ini menjadi motivasi Model 2 dan Model 3.
+- Skor test (Accuracy 0,8843; Macro F1 0,7277) tidak lebih rendah dari skor CV (0,8828; 0,7070), sehingga model tuned tidak menunjukkan tanda *overfitting* maupun *data leakage*.
+- Seluruh *fold* stabil: simpangan baku Accuracy ±0,0021 dan Macro F1 ±0,0060. Simpangan terbesar ada pada F1 Negatif (±0,0141) karena contoh negatif sedikit.
+- Aspek `aspek_desain` dan `aspek_kenyamanan` tetap lemah pada kelas `Negatif` (F1 0,2857 dan 0,1765). Sampel negatifnya hanya 53 dan 63 pada data latih, dan sekitar 10 dan 15 pada test set, sehingga F1 kelas ini sangat berisik. Ini menjadi motivasi Model 2 dan Model 3.
+
+**Output akhir — hyperparameter terpilih:**
+```text
+=== Hyperparameter Tuning (20 kandidat x 5 fold) ===
+Fitting 5 folds for each of 20 candidates, totalling 100 fits
+
+Waktu tuning: 142.28s
+
+--- Parameter Terbaik (Macro F1 CV: 0.7070 ± 0.0060) ---
+tfidf__sublinear_tf          : True
+tfidf__ngram_range           : (1, 2)
+tfidf__min_df                : 2
+tfidf__max_features          : 5000
+clf__estimator__class_weight : balanced
+clf__estimator__C            : 3
+```
 
 ---
 
