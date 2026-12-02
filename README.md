@@ -444,7 +444,6 @@ clf__estimator__C           : 3
 - Skor test (Macro F1 0,7155; Accuracy 0,8757) sejalan dengan skor CV (0,7044; 0,8766) sehingga baseline tidak menunjukkan *overfitting* maupun *data leakage*.
 - *Tuning* memberi perbaikan kecil namun konsisten (Macro F1 +0,0122; F1 Negatif +0,0210), dan seluruh *fold* stabil (simpangan baku ≤ 0,0083).
 - Aspek `aspek_desain` dan `aspek_kenyamanan` tetap lemah pada kelas `Negatif` (F1 0,2857 dan 0,1765) karena sampel negatifnya sangat sedikit; ini menjadi motivasi Model 2 dan Model 3.
-- Target Macro F1 > 80% (Bab 3.3) belum tercapai oleh model linear.
 
 ---
 
