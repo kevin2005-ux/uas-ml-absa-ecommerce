@@ -561,11 +561,11 @@ Pada evaluasi **5-Fold Cross-Validation** (Sebelum Tuning: `433.06s`; Sesudah Tu
 ---
 
 ### 6.3 Model 3 — Deep Learning Model (WAJIB)
-
+ 
 #### 6.3.1 Deskripsi Model  **[M]**
-
+ 
 **Nama Model:** [Multi-Head IndoBERT (indobenchmark/indobert-base-p1)]
-
+ 
 ** (Centang) Jenis Deep Learning: **
 - [ ] Multilayer Perceptron (MLP) - untuk tabular
 - [ ] Convolutional Neural Network (CNN) - untuk image
@@ -574,15 +574,15 @@ Pada evaluasi **5-Fold Cross-Validation** (Sebelum Tuning: `433.06s`; Sesudah Tu
 - [x] Transformer-based - untuk NLP
 - [ ] Autoencoder - untuk unsupervised
 - [ ] Neural Collaborative Filtering - untuk recommender
-
+ 
 **Alasan Pemilihan:**  
 [Model NLP berbasis Transformer (indobert-base-p1) memahami konteks kata berdasarkan perhatian (self-attention) pada seluruh kalimat bahasa Indonesia, sehingga lebih akurat membaca frasa sehari-hari, negasi, maupun sentimen campuran antar-aspek pada ulasan fashion.]
-
+ 
 #### 6.3.2 Arsitektur Model, Hypothesis Space & Inductive Bias  **[M]**
-
+ 
 **Inductive bias arsitektur:** [IndoBERT (12 lapisan Transformer encoder, 12 attention heads, ukuran tersembunyi 768) menangkap hubungan kontekstual antar-token dalam kalimat bahasa Indonesia, lalu dirangkum melalui attention-masked mean pooling dan diproyeksikan ke 6 classification head (Linear(768, 3) per aspek).]  
 **Hypothesis space:** [Ruang representasi deep transformer berlapis yang memetakan urutan token ulasan ke logit 3 kelas (Negatif, Netral, Positif) untuk masing-masing dari 6 aspek.]
-
+ 
 **Deskripsi Layer:**
 | Urutan | Layer / Komponen | Konfigurasi / Output Shape | Keterangan |
 | :--- | :--- | :--- | :--- |
@@ -591,50 +591,73 @@ Pada evaluasi **5-Fold Cross-Validation** (Sebelum Tuning: `433.06s`; Sesudah Tu
 | `3` | **Pooling** | *Attention-masked Mean Pooling* `(batch_size, 768)` | Merangkum vektor token aktif menjadi 1 vektor kalimat |
 | `4` | **Dropout** | `Dropout(p=0.3)` | Mengurangi *overfitting* sebelum lapisan klasifikasi |
 | `5` | **Output Head (6 Aspek)** | `ModuleList` (`6 x Linear(768, 3)`) → `(batch_size, 6, 3)` | Logit 3 kelas sentimen untuk 6 aspek |
-
+ 
 ```
 Total parameters: 124,455,186
 Trainable parameters: 124,455,186
 ```
-
+ 
 #### 6.3.3 Input & Preprocessing Khusus  **[M]**
-
-**Input shape:** [(N, 128) untuk input_ids dan attention_mask (diseragamkan dengan padding dan truncation hingga max_len=128).]  
+ 
+**Input shape:** `(N, 128)` untuk `input_ids` dan `attention_mask` (padding dan *truncation* hingga `max_len=128`). Saat training, padding dipotong per batch sampai panjang token terpanjang di batch itu. Hasilnya identik karena padding di-*mask*, tetapi lebih cepat.
 **Preprocessing khusus untuk DL:**
-- [Tokenisasi teks menggunakan AutoTokenizer dari indobenchmark/indobert-base-p1 pada 4.926 data latih dan 616 data validasi, dengan label kelas 0, 1, 2 pada 6 aspek.]
-
+- Tokenisasi dengan `AutoTokenizer` dari `indobenchmark/indobert-base-p1` pada kolom `ulasan_clean` (hasil preprocessing Bab 5.3), dengan label kelas 0, 1, 2 untuk 6 aspek.
+- Pembagian data: **Train 4.406**, **Validation 490** (10% dari data latih 80%), dan **Test 1.224** (20%, identik dengan baseline dan LightGBM sehingga perbandingan adil).
+- Panjang token pada data latih rata-rata 16,8, persentil ke-95 sebesar 39, dan maksimum 128. Praktis tidak ada ulasan yang terpotong (0,0% setelah pembulatan), jadi `max_len=128` lebih dari cukup.
+ 
+Jumlah label **Negatif** per aspek:
+ 
+| Aspek | Train | Validation | Test |
+|:------|:-----:|:----------:|:----:|
+| `aspek_kualitas` | 126 | 15 | 39 |
+| `aspek_bahan` | 132 | 10 | 33 |
+| `aspek_ukuran` | 189 | 27 | 60 |
+| `aspek_desain` | 51 | 2 | 10 |
+| `aspek_warna` | 106 | 13 | 36 |
+| `aspek_kenyamanan` | 59 | 4 | 15 |
+ 
+> Validation set hanya memuat 2 contoh negatif untuk `aspek_desain` dan 4 untuk `aspek_kenyamanan`. F1 negatif di validasi untuk dua aspek ini hampir tidak informatif, sehingga pemilihan checkpoint berdasarkan Val Macro F1 cukup berisik.
+ 
 #### 6.3.4 Optimization: Konfigurasi Training  **[O]**
-
-**Training Configuration:**
+ 
+**Training Configuration (model terpilih: Exp-1):**
 ```
 - Optimizer: AdamW (weight_decay=0.01)
-- Learning rate: [2e-5 (Exp-1) dan 3e-5 (Exp-2) dengan linear warmup (10% langkah) + linear decay]
-- Loss function: [Rata-rata Cross-Entropy Loss (nn.CrossEntropyLoss()) di atas 6 aspek]
-- Metrics: [accuracy, macro_f1]
-- Batch size: [16 (Exp-1) dan 32 (Exp-2)]
-- Epochs: [3]
-- Validation split: Validation Set (616 sampel)
-- Callbacks: [Penyimpanan best checkpoint berdasarkan Val Macro F1 tertinggi]
-- Regularisasi: [Dropout(p=0.3), weight_decay=0.01, dan gradient clipping (max_norm=1.0)]
+- Learning rate: 2e-5 dengan linear warmup (10% langkah) + linear decay
+- Loss function: rata-rata Cross-Entropy Loss di atas 6 aspek (nn.CrossEntropyLoss(), tanpa bobot kelas)
+- Metrics: accuracy, macro_f1, F1 kelas negatif
+- Batch size: 16
+- Epochs: maksimal 15 (jadwal learning rate dihitung dari 15), minimal 10 sebelum early stopping boleh berhenti
+- Validation split: Validation Set (490 sampel)
+- Callbacks: early stopping (monitor Val Macro F1, patience=3, min_delta=0.001, minimal 10 epoch)
+             dan penyimpanan best checkpoint berdasarkan Val Macro F1
+- Regularisasi: Dropout(p=0.3) sebelum head, weight_decay=0.01, gradient clipping (max_norm=1.0)
+- Presisi: mixed precision fp16 (torch.autocast + GradScaler)
+- Seed: 42
 ```
-
-**Eksperimen optimasi (minimal 2 konfigurasi dibandingkan):**
-
-| Eksperimen | Learning Rate | Batch Size | Regularisasi | Val Loss | Val Metric |
-|------------|---------------|------------|--------------|----------|------------|
-| Exp-1 | [ 2e-5 ] | [16] | [Dropout(0.3), weight_decay=0.01, grad clip 1.0] | [0.0942] | [Macro F1: 0.8347 / Acc: 0.9713] |
-| Exp-2 | [ 3e-5 ] | [32] | [Dropout(0.3), weight_decay=0.01, grad clip 1.0] | [0.0966] | [Macro F1: 0.8418 / Acc: 0.9697] |
-
+ 
+**Eksperimen optimasi (3 konfigurasi dibandingkan):**
+ 
+| Eksperimen | Learning Rate | Batch Size | Regularisasi | Best Epoch | Epoch Berhenti | Val Loss | Val Metric |
+|------------|:-------------:|:----------:|--------------|:----------:|:--------------:|:--------:|------------|
+| **Exp-1 (terpilih)** | 2e-5 | 16 | Dropout(0.3), weight_decay=0.01, grad clip 1.0, tanpa bobot kelas | 10 | 13/15 (early stop) | 0.3163 | Macro F1: 0.7662 / Acc: 0.9276 / F1 Neg: 0.4729 |
+| Exp-2 | 3e-5 | 32 | Dropout(0.3), weight_decay=0.01, grad clip 1.0, tanpa bobot kelas | 10 | 13/15 (early stop) | 0.3228 | Macro F1: 0.7474 / Acc: 0.9235 / F1 Neg: 0.4242 |
+| Exp-3 | 2e-5 | 16 | Dropout(0.3), weight_decay=0.01, grad clip 1.0, bobot kelas akar | 4 | 10/15 (early stop) | 0.3299 | Macro F1: 0.7535 / Acc: 0.9235 / F1 Neg: 0.4400 |
+ 
+- Model dipilih dari **Val Macro F1** pada validation set. Test set tidak dipakai untuk memilih konfigurasi. Val Loss Exp-3 tidak sebanding dengan dua lainnya karena memakai bobot kelas.
+- Selisih Val Macro F1 antar-eksperimen hanya sekitar 0,019 atau kurang, pada 490 sampel dengan sedikit contoh negatif. Pemilihan Exp-1 masuk akal, tetapi ini bukan bukti bahwa konfigurasinya jauh lebih baik.
+- Exp-3 (bobot kelas) mencapai puncaknya lebih cepat (epoch 3 sampai 4) tetapi tidak melampaui Exp-1. Exp-2 lebih cepat per epoch (sekitar 19 detik dibanding 32 detik) dengan skor sedikit lebih rendah.
+ 
 #### 6.3.5 Implementasi (Ringkas)  **[M + O]**
-
+ 
 **Framework:** PyTorch
 ```python
 import torch
 import torch.nn as nn
-from transformers import AutoModel
-
+from transformers import AutoModel, get_linear_schedule_with_warmup
+ 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
+ 
 class MultiHeadIndoBERT(nn.Module):
     def __init__(self, model_name="indobenchmark/indobert-base-p1", num_aspects=6, num_classes=3, dropout_rate=0.3):
         super().__init__()
@@ -642,56 +665,118 @@ class MultiHeadIndoBERT(nn.Module):
         hidden_size = self.encoder.config.hidden_size
         self.dropout = nn.Dropout(dropout_rate)
         self.heads = nn.ModuleList([nn.Linear(hidden_size, num_classes) for _ in range(num_aspects)])
-
+ 
     def forward(self, input_ids, attention_mask):
         outputs = self.encoder(input_ids=input_ids, attention_mask=attention_mask)
         mask = attention_mask.unsqueeze(-1).expand(outputs.last_hidden_state.size()).float()
         pooled = torch.sum(outputs.last_hidden_state * mask, dim=1) / torch.clamp(mask.sum(dim=1), min=1e-9)
         dropped = self.dropout(pooled)
         return torch.stack([head(dropped) for head in self.heads], dim=1)
-
-model = MultiHeadIndoBERT().to(device)
-criterion = nn.CrossEntropyLoss()
+ 
+MAX_EPOCHS, MIN_EPOCHS, PATIENCE, MIN_DELTA = 15, 10, 3, 0.001
+ 
+model = MultiHeadIndoBERT(dropout_rate=0.3).to(device)
+criterion = [nn.CrossEntropyLoss() for _ in range(6)]          # satu loss per aspek, lalu dirata-ratakan
 optimizer = torch.optim.AdamW(model.parameters(), lr=2e-5, weight_decay=0.01)
+total_steps = len(train_loader) * MAX_EPOCHS
+scheduler = get_linear_schedule_with_warmup(optimizer, int(0.1 * total_steps), total_steps)
+scaler = torch.amp.GradScaler("cuda")
+ 
+best_f1, no_improve = -1.0, 0
+for epoch in range(1, MAX_EPOCHS + 1):
+    model.train()
+    for ids, mask, labels in train_loader:
+        optimizer.zero_grad(set_to_none=True)
+        with torch.autocast(device_type="cuda", dtype=torch.float16):
+            logits = model(ids, mask)                           # (batch, 6, 3)
+        loss = sum(criterion[i](logits[:, i].float(), labels[:, i]) for i in range(6)) / 6
+        scaler.scale(loss).backward()
+        scaler.unscale_(optimizer)
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        scaler.step(optimizer); scaler.update(); scheduler.step()
+ 
+    val_macro_f1 = evaluate(model, val_loader)["macro_f1"]      # rata-rata Macro F1 6 aspek
+    if val_macro_f1 > best_f1 + MIN_DELTA:                      # best checkpoint
+        best_f1, no_improve = val_macro_f1, 0
+        best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+    else:
+        no_improve += 1
+    if epoch >= MIN_EPOCHS and no_improve >= PATIENCE:          # early stopping
+        break
 ```
-
+ 
 #### 6.3.6 Training Process & Diagnosis Optimasi  **[O]**
-
-**Training Time:**  
-[347,59 detik (Exp-1, 3 epoch) dan 313,91 detik (Exp-2, 3 epoch)]
-
-**Computational Resource:**  
-[GPU (Tesla T4), Google Colab]
-
-**Training History:**
-
-[Exp-1 (lr=2e-5, batch=16): Epoch 1 (Train Loss: 0.3246, Val Loss: 0.1285, Val Acc: 0.9564, Val Macro F1: 0.7696) → Epoch 2 (Train Loss: 0.1026, Val Loss: 0.1076, Val Acc: 0.9659, Val Macro F1: 0.7968) → Epoch 3 (Train Loss: 0.0624, Val Loss: 0.0942, Val Acc: 0.9713, Val Macro F1: 0.8347).]
-
-[Exp-2 (lr=3e-5, batch=32): Epoch 1 (Train Loss: 0.3339, Val Loss: 0.1578, Val Acc: 0.9478, Val Macro F1: 0.7769) → Epoch 2 (Train Loss: 0.1067, Val Loss: 0.1047, Val Acc: 0.9640, Val Macro F1: 0.8233) → Epoch 3 (Train Loss: 0.0635, Val Loss: 0.0966, Val Acc: 0.9697, Val Macro F1: 0.8418).]
-
-**Contoh visualisasi yang WAJIB:**
-1. **Training & Validation Loss** per epoch
-2. **Training & Validation Accuracy/Metric** per epoch
-
+ 
+**Training Time:**
+Exp-1: 414 detik (13 epoch, sekitar 32 detik/epoch). Exp-2: 251 detik (13 epoch, sekitar 19 detik/epoch). Exp-3: 295 detik (10 epoch, sekitar 30 detik/epoch). Total ketiga eksperimen 16,0 menit.
+ 
+**Computational Resource:**
+Google Colab, GPU Tesla T4 dengan *mixed precision* (fp16). Python 3.13.16, PyTorch 2.14.1 (CUDA 13.0), Transformers 5.24.0. Memori GPU puncak 2,87 GB (Exp-1), 3,63 GB (Exp-2), dan 2,88 GB (Exp-3).
+ 
+**Training History (Exp-1, model terpilih):**
+ 
+| Epoch | Train Loss | Val Loss | Val Acc | Val Macro F1 | Val F1 Neg |
+|:-----:|:----------:|:--------:|:-------:|:------------:|:----------:|
+| 1 | 0.5916 | 0.3526 | 0.8622 | 0.5427 | 0.0312 |
+| 2 | 0.2935 | 0.2548 | 0.9109 | 0.7044 | 0.3448 |
+| 3 | 0.2081 | 0.2503 | 0.9143 | 0.7093 | 0.3526 |
+| 4 | 0.1473 | **0.2277** | 0.9289 | 0.7322 | 0.3683 |
+| 5 | 0.1022 | 0.2577 | 0.9248 | 0.7421 | 0.4088 |
+| 6 | 0.0686 | 0.2731 | 0.9218 | 0.7570 | 0.4574 |
+| 7 | 0.0459 | 0.2910 | 0.9228 | 0.7488 | 0.4359 |
+| 8 | 0.0307 | 0.3117 | 0.9259 | 0.7531 | 0.4388 |
+| 9 | 0.0225 | 0.3202 | 0.9262 | 0.7456 | 0.4133 |
+| **10** | 0.0156 | 0.3163 | 0.9276 | **0.7662** | 0.4729 |
+| 11 | 0.0102 | 0.3349 | 0.9255 | 0.7383 | 0.3965 |
+| 12 | 0.0085 | 0.3379 | 0.9255 | 0.7426 | 0.4072 |
+| 13 | 0.0066 | 0.3447 | 0.9262 | 0.7494 | 0.4256 |
+ 
+Early stopping terpicu di epoch 13 (Val Macro F1 tidak membaik 3 epoch berturut-turut sejak epoch 10). Bobot yang dipakai adalah bobot epoch 10. Riwayat lengkap Exp-2 dan Exp-3 ada di `training_history_all.csv`.
+ 
+**Visualisasi (WAJIB):**
+ 
+![Training & Validation Loss dan metrik validasi Exp-1](reports/figures/training_curves_best.png)
+ 
+![Kurva seluruh eksperimen](reports/figures/training_curves_all.png)
+ 
+![Perbandingan Val Macro F1 antar-eksperimen](reports/figures/val_macro_f1_comparison.png)
+ 
 **Analisis Training:**
-- Apakah model mengalami overfitting? [Tidak terlihat overfitting yang parah hingga epoch ke-3 karena Val Loss terus turun dari epoch 1 ke epoch 3 (0.1285 → 0.0942 pada Exp-1 dan 0.1578 → 0.0966 pada Exp-2) seiring Val Macro F1 yang terus meningkat.]
-- Apakah model sudah converge? [Mendekati konvergen pada epoch ke-3, meskipun kenaikan Val Macro F1 masih aktif hingga epoch terakhir sehingga penambahan epoch sedikit (dengan pemantauan validation loss) masih berpotensi memberi perbaikan kecil.]
-- Apakah perlu lebih banyak epoch? [Opsional/tidak harus banyak—3 epoch sudah memberi lonjakan performa besar (0.8347 dan 0.8418), dan jika ditambah epoch sebaiknya dipantau agar Val Loss tidak mulai naik.]
-- Apakah learning rate sesuai (loss stabil/osilasi/lambat)? [Sesuai—penurunan loss berjalan mulus dan stabil tanpa osilasi ekstrem pada 2e-5 (Exp-1) maupun 3e-5 (Exp-2).]
-
+- Apakah model mengalami overfitting? Ya, terlihat pada loss. Val Loss terendah di epoch 4 (0,2277), lalu naik menjadi 0,3447 di epoch 13 (naik sekitar 51%) sementara Train Loss turun ke 0,0066. Namun Val Accuracy (0,92 sampai 0,93) dan Val Macro F1 tidak ikut turun. Kenaikan loss di sini lebih mencerminkan prediksi yang makin yakin, termasuk saat salah (*overconfident*), bukan penurunan ketepatan label. Pada test set, loss model ini 0,3205, lebih tinggi dari 0,2200 pada run awal 3 epoch, padahal Accuracy-nya hampir sama (0,9221 dibanding 0,9231).
+- Apakah model sudah converge? Train Loss sudah konvergen (mendekati 0). Val Macro F1 mendatar di kisaran 0,74 sampai 0,77 sejak epoch 6, dengan fluktuasi sekitar 0,01 sampai 0,02 antar-epoch. Epoch 10 (0,7662) adalah puncak tunggal di antara epoch 9 (0,7456) dan 11 (0,7383), jadi lebih tepat dibaca sebagai fluktuasi di sekitar plateau daripada tren naik.
+- Apakah perlu lebih banyak epoch? Tidak. Val Loss terbaik di epoch 4, Val Macro F1 sudah mendatar sejak epoch 6, dan early stopping terpicu di epoch 13.
+- Apakah learning rate sesuai? Ya. Train Loss turun mulus ke sekitar 1% dari nilai epoch 1 tanpa kenaikan. Learning rate 2e-5 (Exp-1) dan 3e-5 (Exp-2) menghasilkan pola yang mirip, dengan selisih Val Macro F1 dalam rentang fluktuasi.
+- Early stopping: terpicu di epoch 13 pada Exp-1 dan Exp-2, dan di epoch 10 pada Exp-3. Early stopping baru diizinkan berhenti setelah epoch ke-10 (`MIN_EPOCHS=10`), sehingga seluruh eksperimen tetap berjalan minimal 10 epoch.
+ 
 #### 6.3.7 Model Summary
 ```
 Total parameters    : 124,455,186
 Trainable parameters: 124,455,186
+ 
+Parameter per komponen:
+  encoder.embeddings              :   38,796,288
+  encoder.encoder (12 layer)      :   85,054,464
+  encoder.pooler (tidak dipakai)  :      590,592
+  heads (6 x Linear 768->3)       :       13,842
+ 
 MultiHeadIndoBERT(
-  (encoder): BertModel(...)
+  (encoder): BertModel(
+    (embeddings): BertEmbeddings(...)
+    (encoder): BertEncoder((layer): ModuleList((0-11): 12 x BertLayer(...)))
+    (pooler): BertPooler(...)
+  )
   (dropout): Dropout(p=0.3, inplace=False)
   (heads): ModuleList(
     (0-5): 6 x Linear(in_features=768, out_features=3, bias=True)
   )
 )
 ```
+`BertPooler` terhitung dalam parameter, tetapi tidak dipakai pada `forward` (pooling memakai *mean pooling* sendiri), sehingga tidak menerima gradien.
+ 
+**Model tersimpan:** `model_final/best_indobert_multihead.pt` (bobot Exp-1 epoch 10), tokenizer, dan `config.json` yang memuat konfigurasi, skor validasi, skor test, dan lingkungan.
+ 
 ---
+ 
 
 ## 7. EVALUATION  **[P]**
 
