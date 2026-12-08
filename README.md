@@ -517,6 +517,25 @@ best_advanced_model.fit(X_tr_full_vec, y_tr_arr)
 y_te_pred = best_advanced_model.predict(X_te_full_vec)
 ```
 
+**Output implementasi (LightGBM + ClassifierChain, sesudah tuning):**
+
+*5-Fold Cross-Validation (data latih):*
+
+| Fold | Accuracy | Macro F1 | Weighted F1 | F1 Neg (0) | F1 Neu (1) | F1 Pos (2) | Waktu |
+|:-----|:---------|:---------|:------------|:-----------|:-----------|:-----------|:------|
+| 1 | 0.9075 | 0.7387 | 0.9052 | 0.4380 | 0.9403 | 0.8379 | 26.83s |
+| 2 | 0.9082 | 0.7413 | 0.9060 | 0.4522 | 0.9412 | 0.8305 | 26.87s |
+| 3 | 0.9070 | 0.7394 | 0.9053 | 0.4428 | 0.9393 | 0.8361 | 26.28s |
+| 4 | 0.9006 | 0.7378 | 0.8989 | 0.4601 | 0.9348 | 0.8185 | 26.95s |
+| 5 | 0.9035 | 0.7035 | 0.9011 | 0.3487 | 0.9379 | 0.8239 | 26.13s |
+| **Rata-rata** | **0.9054 (±0.0032)** | **0.7321 (±0.0161)** | **0.9033** | **0.4284 (±0.0454)** | — | — | **133.38s** |
+
+*Evaluasi Test Set (20% hold-out — model hasil tuning):*
+
+| Accuracy | Macro F1 | Weighted F1 | F1 Neg (0) | F1 Neu (1) | F1 Pos (2) | Waktu |
+|:---------|:---------|:------------|:-----------|:-----------|:-----------|:------|
+| 0.9067 | 0.7288 | 0.9048 | 0.4183 | 0.9403 | 0.8279 | 35.56s |
+
 #### 6.2.4 Optimization: Hyperparameter Tuning  **[O]**
 
 **Parameter yang digunakan:**
