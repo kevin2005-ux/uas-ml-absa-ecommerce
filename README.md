@@ -984,39 +984,40 @@ Multi-Head IndoBERT:
   2. **Representasi Kontekstual & Arsitektur Multi-Head:** Penggunaan *pretrained* IndoBERT memungkinkan model memanfaatkan representasi bahasa Indonesia yang kontekstual, sementara arsitektur *multi-head* memungkinkan proses klasifikasi sentimen dilakukan secara bersamaan untuk enam aspek (`kualitas`, `bahan`, `ukuran`, `desain`, `warna`, dan `kenyamanan`).
 
   3. **Keterbatasan pada Kelas Negatif:** IndoBERT masih memiliki keterbatasan dalam mengenali kelas `Negatif` (`0,4405`), sehingga model terbaik berdasarkan performa keseluruhan belum tentu menjadi model terbaik untuk mendeteksi keluhan pelanggan.
-**Pencapaian Goals:**  
-[Apakah goals di Section 3.3 tercapai? Model linear baseline maupun tuned (Macro F1 0,7155 dan 0,7277) belum mencapai target > 80%; lengkapi untuk model lain]
+* **Pencapaian Goals:**  
+   1. **Otomatisasi Analisis Sentimen 6 Aspek untuk UMKM (SDG 8.2):** **Tercapai secara fungsional / prototipe**. Pipeline klasifikasi multi-aspek berhasil memprediksi sentimen pada enam aspek produk fesyen secara otomatis dengan akurasi keseluruhan `0,8843` (*Logistic Regression* tuned), `0,9067` (*LightGBM + ClassifierChain* tuned), hingga `0,9221` (*Multi-Head IndoBERT*), sehingga dapat membantu merangkum umpan balik pelanggan lebih cepat. Namun, karena skor `Macro F1` (`0,7277`–`0,7489`) dan `F1 Negatif` (`0,4183`–`0,4618`) masih moderat—serta belum terintegrasi langsung ke sistem operasional UMKM—pemanfaatannya di dunia nyata masih memerlukan validasi lanjutan terutama untuk mendeteksi keluhan spesifik.
+   2. **Perbandingan Lintas Pendekatan (Linear, Gradient Boosting Berantai, dan Deep Learning Kontekstual):** **Tercapai**. Ketiga pendekatan telah diimplementasikan dan dievaluasi pada *test set* yang sama (`1.224` ulasan, `20%` *hold-out*): **Logistic Regression + TF-IDF** (`Accuracy 0,8843`, `Macro F1 0,7277`), **LightGBM + ClassifierChain + TF-IDF Unigram–Bigram** (`Accuracy 0,9067`, `Macro F1 0,7288`), dan **Multi-Head IndoBERT** (`Accuracy 0,9221`, `Macro F1 0,7489`), lengkap dengan analisis kelebihan, keterbatasan kelas minoritas, serta *trade-off* waktu komputasi dan inferensi.
 
 ### 8.2 Key Insights
 
 **Insight dari Data:**
 - Ketimpangan kelas ekstrem: kelas `Negatif` hanya 53–216 sampel per aspek dari 4.896 data latih.
 - 1.032 dari 6.120 ulasan bersih tidak membahas aspek apa pun (semua aspek `netral`).
-- [Insight 3]
+- Teks ulasan umumnya pendek (rata-rata 16,8 token; P95 39 token; max_len = 128 aman tanpa terpotong) dan kata negasi (tidak, kurang, bukan) penting dipertahankan agar sentimen tidak terbalik.
 
 **Insight dari Modeling:**
-- Pembobotan kelas dan tuning memberi peningkatan kecil namun konsisten pada model linear.
-- [Insight 2]
+- Tuning dan pembobotan kelas memberi kenaikan konsisten pada LR (Macro F1 uji 0,7155 → 0,7277) dan LightGBM (Mean Macro F1 CV 0,7110 → 0,7321, waktu CV turun dari 433,06s ke 133,38s).
+- Pada IndoBERT (Exp-1, best di epoch 10 dengan Val Macro F1 0,7662), Val Loss naik ke 0,3447 akibat prediksi makin overconfident, tetapi Accuracy dan Macro F1 tetap stabil.
 
 ### 8.3 Ringkasan per Tahap Lifecycle
 
 | Tahap | Keputusan Kunci | Pelajaran |
 |-------|-----------------|-----------|
-| **L** – Learning Problem | [ ... ] | [ ... ] |
-| **M** – Model Design | [ ... ] | [ ... ] |
-| **O** – Optimization | [ ... ] | [ ... ] |
-| **P** – Predict & Evaluate | [ ... ] | [ ... ] |
+| **L** – Learning Problem | [ Klasifikasi sentimen 3 kelas pada 6 aspek ulasan fashion dengan Macro F1 sebagai metrik utama dan test set 20% (1.224 sampel) terpisah sejak awal. ] | [ Accuracy tinggi bisa menipu saat data timpang; pantau Macro F1 dan F1 Negatif. ] |
+| **M** – Model Design | [ Bandingkan 3 pendekatan: LR + TF-IDF, LightGBM + ClassifierChain + TF-IDF (1, 2), dan MultiHeadIndoBERT (mean pooling + 6 head). ] | [ Konteks Transformer (IndoBERT) lebih kuat dari bag-of-ngrams; dynamic padding mempercepat training. ] |
+| **O** – Optimization | [ Tuning LR (RandomizedSearchCV), LightGBM (ParameterSampler + smoothed weights), dan IndoBERT (Exp-1..3, AdamW, fp16, early stopping min_epochs=10, patience=3). ] | [ Batasi daun pohon (num_leaves=15) agar tidak overfit; pilih checkpoint IndoBERT lewat Val Macro F1. ] |
+| **P** – Predict & Evaluate | [ Uji semua model pada test set yang sama (1.224 ulasan) lewat metrik F1, contoh error, serta waktu training & inference. ] | [ Ada trade-off antara akurasi/konteks terbaik (IndoBERT) dan kecepatan ringan di CPU (LR & LightGBM). ] |
 
 ### 8.4 Kontribusi Proyek
 
 **Manfaat praktis:**  
-[Jelaskan bagaimana proyek ini dapat digunakan di dunia nyata]
+[membantu penjual/tim produk memilah keluhan dan pujian per aspek secara otomatis agar perbaikan produk lebih cepat diprioritaskan.]
 
 **Kontribusi terhadap SDGs:**  
-[Jelaskan secara jujur dan terukur bagaimana hasil proyek mendukung target SDG yang dipilih (Bab 2.2), serta keterbatasan kontribusinya]
+[mendukung SDG 8 dan SDG 12 secara terbatas melalui pemetaan umpan balik kualitas produk, namun masih berupa prototipe offline dan belum teruji langsung menekan retur di lapangan.]
 
 **Pembelajaran yang didapat:**  
-[Jelaskan apa yang Anda pelajari dari proyek ini]
+[melatih perancangan pipeline ML/DL bebas kebocoran data, penanganan ketimpangan kelas,serta evaluasi trade-off performa vs kecepatan inferensi.]
 
 ---
 
