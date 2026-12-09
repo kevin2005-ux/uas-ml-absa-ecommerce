@@ -105,8 +105,7 @@ Proyek ini dimulai dengan mendefinisikan dataset ulasan produk fesyen Shopee ber
 
 ### 3.3 Goals
 1. Mengotomatisasi analisis sentimen pada 6 aspek produk fesyen untuk membantu UMKM mengambil keputusan bisnis dan perbaikan produk dengan lebih cepat (mendukung SDG 8.2).
-2. Membangun pipeline model *machine learning* dan *deep learning* untuk klasifikasi sentimen berbasis aspek dengan target performa keseluruhan (**Overall Macro F1-Score**) **> 80%**.
-3. Membandingkan performa pendekatan linear (*Logistic Regression* + TF-IDF), algoritma *Gradient Boosting* berantai (*LightGBM + ClassifierChain* + TF-IDF *Unigram–Bigram*), dan *Deep Learning* kontekstual (*Multi-Head IndoBERT / BiLSTM*) dalam menangani teks ulasan fesyen bahasa Indonesia.
+2. Membandingkan performa pendekatan linear (*Logistic Regression* + TF-IDF), algoritma *Gradient Boosting* berantai (*LightGBM + ClassifierChain* + TF-IDF *Unigram–Bigram*), dan *Deep Learning* kontekstual (*Multi-Head IndoBERT / BiLSTM*) dalam menangani teks ulasan fesyen bahasa Indonesia.
 
 ### 3.4 Solution Approach  **[M]**
 
