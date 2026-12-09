@@ -754,11 +754,11 @@ Early stopping terpicu di epoch 13 (Val Macro F1 tidak membaik 3 epoch berturut-
  
 **Visualisasi (WAJIB):**
  
-![Training & Validation Loss dan metrik validasi Exp-1](reports/figures/training_curves_best.png)
+![Training & Validation Loss dan metrik validasi Exp-1](docs/img/training_curves_best.png)
  
-![Kurva seluruh eksperimen](reports/figures/training_curves_all.png)
+![Kurva seluruh eksperimen](docs/img/training_curves_all.png)
  
-![Perbandingan Val Macro F1 antar-eksperimen](reports/figures/val_macro_f1_comparison.png)
+![Perbandingan Val Macro F1 antar-eksperimen](docs/img/val_macro_f1_comparison.png)
  
 **Analisis Training:**
 - Apakah model mengalami overfitting? Ya, terlihat pada loss. Val Loss terendah di epoch 4 (0,2277), lalu naik menjadi 0,3447 di epoch 13 (naik sekitar 51%) sementara Train Loss turun ke 0,0066. Namun Val Accuracy (0,92 sampai 0,93) dan Val Macro F1 tidak ikut turun. Kenaikan loss di sini lebih mencerminkan prediksi yang makin yakin, termasuk saat salah (*overconfident*), bukan penurunan ketepatan label. Pada test set, loss model ini 0,3205, lebih tinggi dari 0,2200 pada run awal 3 epoch, padahal Accuracy-nya hampir sama (0,9221 dibanding 0,9231).
@@ -797,113 +797,194 @@ MultiHeadIndoBERT(
 ---
  
 
-## 7. EVALUATION  **[P]**
+## 7. EVALUATION **\[P\]**
 
 ### 7.1 Metrik Evaluasi
 
-Metrik untuk klasifikasi teks multi-output: **Accuracy**, **Macro F1-Score** (metrik utama), **Weighted F1**, serta **F1 per kelas** (Negatif/Netral/Positif). Seluruh metrik dihitung per aspek lalu dirata-ratakan lintas 6 aspek.
+Metrik untuk klasifikasi teks multi-output: **Accuracy**, **Macro F1-Score** (metrik utama), **Weighted F1**, serta **F1 per kelas** (`Negatif`/`Netral`/`Positif`). Seluruh metrik dihitung per aspek lalu dirata-ratakan lintas 6 aspek (`kualitas`, `bahan`, `ukuran`, `desain`, `warna`, dan `kenyamanan`).
 
-**Justifikasi pemilihan metrik:** *Accuracy* saja tidak cukup karena kelas `Netral` mendominasi (±60%–87%); model yang selalu menebak `Netral` tetap mendapat akurasi tinggi. *Macro F1* memperlakukan ketiga kelas sama penting sehingga selaras dengan Objective di Bab 3.2, sedangkan F1 kelas `Negatif` menunjukkan kemampuan mendeteksi keluhan pelanggan.
+**Justifikasi pemilihan metrik:**
+
+* **Accuracy:** Mengukur proporsi prediksi yang benar dari seluruh prediksi. Namun, *Accuracy* saja tidak cukup karena distribusi kelas pada dataset tidak seimbang dengan kelas `Netral` mendominasi sebagian besar aspek; model yang cenderung menebak kelas mayoritas tetap dapat memperoleh akurasi tinggi meskipun gagal mengenali kelas `Negatif`.
+
+* **Macro F1-Score (Metrik Utama):** Menghitung rata-rata F1 dari setiap kelas dengan bobot yang sama sehingga performa pada kelas minoritas tetap diperhitungkan secara adil.
+
+* **Weighted F1-Score:** Metrik pendukung yang memperhitungkan proporsi jumlah sampel pada setiap kelas.
+
+* **F1-Score per Kelas:** Mengukur kemampuan model mengenali masing-masing sentimen secara terpisah. **F1 kelas `Negatif`** menjadi perhatian khusus karena menunjukkan kemampuan model dalam mendeteksi keluhan pelanggan sebagai informasi aspek produk yang perlu diperbaiki.
 
 ### 7.2 Hasil Evaluasi Model (pada Test Set)
 
-> Semua prediksi dievaluasi pada **test set** yang tidak pernah dipakai saat training maupun tuning.
+> **Catatan Skenario Pengujian:** Semua prediksi dievaluasi pada **test set** yang sama sebanyak **1.224 ulasan** (20% dari 6.120 ulasan bersih, `random_state=42`) yang tidak pernah dipakai saat training, tuning hyperparameter, maupun pemilihan checkpoint model. Model ML dilatih pada 4.896 data training, sedangkan IndoBERT menggunakan 4.406 data training dan 490 data validation untuk *early stopping* dan pemilihan checkpoint.
 
 #### 7.2.1 Model 1 (Baseline)
 
+Model baseline menggunakan **TF-IDF** sebagai metode ekstraksi fitur dan **Logistic Regression** (`class_weight='balanced'`) dengan pendekatan `MultiOutputClassifier`.
+
 **Metrik (Test Set 20%, rata-rata 6 aspek):**
-```
-Baseline (LR balanced):
-- Accuracy   : 0.8757
-- Macro F1   : 0.7155
-- Weighted F1: 0.8780
-- F1 Negatif : 0.4408 | F1 Netral: 0.9170 | F1 Positif: 0.7886
 
-Baseline Tuned (RandomizedSearchCV):
-- Accuracy   : 0.8843
-- Macro F1   : 0.7277
-- Weighted F1: 0.8853
-- F1 Negatif : 0.4618 | F1 Netral: 0.9235 | F1 Positif: 0.7978
+```
+Baseline Tuned (Logistic Regression):
+- Accuracy   : 0.8832
+- Macro F1   : 0.7235
+- Weighted F1: 0.8843
+- F1 Negatif : 0.4498 | F1 Netral: 0.9227 | F1 Positif: 0.7980
+
 ```
 
-**Confusion Matrix / Visualization:**  
-[Insert gambar jika ada]
+**Confusion Matrix / Visualization:**
+
+![Confusion Matrix Baseline Tuned Logistic Regression](./docs/img/confusion_matrix_baseline_tuned_lr.png)
+
+*Memperlihatkan perbandingan antara label aktual dan prediksi Logistic Regression pada masing-masing aspek (cukup baik mengenali ulasan `Netral`, tetapi masih kesulitan mengidentifikasi ulasan `Negatif`).*
 
 #### 7.2.2 Model 2 (Advanced/ML)
 
+Model Advanced menggunakan **TF-IDF** dan **LightGBM** dengan pendekatan `ClassifierChain`, yang memungkinkan prediksi suatu aspek digunakan sebagai informasi tambahan untuk memprediksi aspek berikutnya.
+
 **Metrik (Test Set 20%, Tuned):**
+
 ```
-- Accuracy   : 0.9067
-- Macro F1   : 0.7288
-- Weighted F1: 0.9048
-- F1 Negatif : 0.4183 | F1 Netral: 0.9403 | F1 Positif: 0.8279
+LightGBM ClassifierChain:
+- Accuracy   : 0.9047
+- Macro F1   : 0.7258
+- Weighted F1: 0.9029
+- F1 Negatif : 0.4143 | F1 Netral: 0.9388 | F1 Positif: 0.8244
+
 ```
 
-**Confusion Matrix / Visualization:**  
-[Insert gambar jika ada]
+**Confusion Matrix / Visualization:**
 
-**Feature Importance (jika applicable):**  
-[Insert plot feature importance]
+![Confusion Matrix LightGBM ClassifierChain](./docs/img/confusion_matrix_lightgbm_classifierchain.png)
+
+**Feature Importance:**
+
+![Feature Importance LightGBM](./docs/img/feature_importance.png)
+
+*Mengidentifikasi fitur atau kata yang berkontribusi dalam proses prediksi pada masing-masing aspek (seperti kata terkait kualitas, bahan, ukuran, desain, warna, dan kenyamanan). Nilai feature importance menunjukkan kontribusi fitur dalam prediksi dan tidak selalu bermakna hubungan sebab-akibat.*
 
 #### 7.2.3 Model 3 (Deep Learning)
 
-**Metrik:**
+Model Deep Learning menggunakan arsitektur **Multi-Head IndoBERT** dengan pretrained model `indobenchmark/indobert-base-p1` dan enam *output head* yang masing-masing memprediksi sentimen pada satu aspek secara simultan.
+
+**Metrik (Test Set 20%, rata-rata 6 aspek):**
+
 ```
-[Isi dengan hasil evaluasi test set Multi-Head IndoBERT]
+Multi-Head IndoBERT:
+- Accuracy   : 0.9221
+- Macro F1   : 0.7489
+- Weighted F1: 0.9208
+- F1 Negatif : 0.4405 | F1 Netral: 0.9529 | F1 Positif: 0.8534
+
 ```
 
-**Confusion Matrix / Visualization:**  
-[Insert gambar jika ada]
+**Confusion Matrix / Visualization:**
 
-**Training History:**  
-[Sudah diinsert di Section 6.3.6]
+![Confusion Matrix Multi-Head IndoBERT](./docs/img/confusion_matrix_multi_head_indobert.png)
 
-**Test Set Predictions:**  
-[Tampilkan minimal 5 contoh prediksi benar dan salah]
+**Training History:**
+
+* Grafik *training history* telah ditampilkan pada Section 6.3.6.
+
+* Nilai terbaik *validation Macro F1* mencapai **0,7662 pada epoch ke-10**. Karena *training loss* terus turun sementara *validation loss* mulai meningkat setelah mencapai titik terbaiknya (indikasi *overfitting*), pelatihan dihentikan menggunakan *early stopping* pada **epoch ke-13**.
+
+**Test Set Predictions:**
+
+| Ulasan | Aspek | Aktual | Prediksi | Hasil | 
+| ----- | ----- | ----- | ----- | ----- | 
+| *"kurang tebal tekstur agak tipis dan agak lentur"* | Bahan | Negatif | Negatif | Benar | 
+| *"ukuran beda label xxl tp ukuran xl"* | Ukuran | Negatif | Negatif | Benar | 
+| *"pesen size m yang dikirim size s"* | Ukuran | Negatif | Negatif | Benar | 
+| *"sebenernya bagus cuma bahan kainnya ga sesuai ekspektasi"* | Kualitas | Negatif | Netral | Salah | 
+| *"pesen ukuran m tapi yang datang ukuran xl"* | Ukuran | Negatif | Positif | Salah | 
+| *"bahan mulur seperti kaos olahraga"* | Bahan | Negatif | Netral | Salah | 
+| *"hitam hitam kecil banget kaya ukuran m"* | Ukuran | Positif | Negatif | Salah | 
 
 ### 7.3 Perbandingan Ketiga Model
 
-| Model | Accuracy | Macro F1 | Weighted F1 | F1 Negatif | Training Time |
-|-------|:--------:|:--------:|:-----------:|:----------:|:-------------:|
-| Baseline (LR balanced) | 0.8757 | 0.7155 | 0.8780 | 0.4408 | ~7 s/fold (34,64 s 5-fold) |
-| Baseline Tuned (LR) | 0.8843 | 0.7277 | 0.8853 | 0.4618 | 142,28 s (tuning) + 33,02 s (5-fold) |
-| Advanced (LightGBM Chain, tuned) | 0.9067 | 0.7288 | 0.9048 | 0.4183 | 35,56 s (full fit) |
-| Deep Learning (Multi-Head IndoBERT) | [isi dari test set] | [isi] | [isi] | [isi] | 313,91 – 347,59 s |
+| Model | Accuracy | Macro F1 | Weighted F1 | F1 Negatif | Training Time | Inference Time / Ulasan | 
+| ----- | ----- | ----- | ----- | ----- | ----- | ----- | 
+| Baseline Tuned (LR) | 0.8832 | 0.7235 | 0.8843 | **0.4498** | **16,6 s** | **0,148 ms** (CPU) | 
+| Advanced (LightGBM Chain) | 0.9047 | 0.7258 | 0.9029 | 0.4143 | 62,2 s | 0,616 ms (CPU) | 
+| Deep Learning (Multi-Head IndoBERT) | **0.9221** | **0.7489** | **0.9208** | 0.4405 | 414 s | 0,87 ms (GPU T4) / 70,9 ms (CPU) | 
 
-> Catatan: skor IndoBERT di Bab 6.3.4 (Val Macro F1 0,8347 / 0,8418) adalah skor *validation set*; isi tabel ini dari evaluasi *test set*.
+> **Catatan Pengukuran:** *Training time* merupakan waktu pelatihan model pada eksperimen evaluasi (tidak menjumlahkan waktu tuning/eksperimen hyperparameter). Waktu *inference* IndoBERT pada CPU diukur menggunakan subset 200 ulasan, sedangkan pengukuran GPU T4 menggunakan keseluruhan *test set*.
 
-**Visualisasi Perbandingan:**  
-[Insert bar chart atau plot perbandingan metrik]
+**Visualisasi Perbandingan:**
+
+* **Perbandingan Metrik Evaluasi:**
+  ![Perbandingan Metrik Evaluasi](./docs/img/comparison_metrics.png)
+
+* **Perbandingan Performa per Aspek:**
+  ![Perbandingan Performa per Aspek](./docs/img/comparison_per_aspect.png)
+
+* **Perbandingan Waktu Training & Inference:**
+  ![Perbandingan Waktu Training dan Inference](./docs/img/comparison_time.png)
 
 ### 7.4 Analisis Hasil
 
-1. **Model Terbaik:** [Sebutkan model terbaik dan mengapa]
-2. **Perbandingan dengan Baseline:** Baseline tuned memperbaiki baseline sebesar +0,0122 Macro F1 dan +0,0210 F1 Negatif. LightGBM menaikkan Accuracy ke 0,9067 namun F1 Negatif (0,4183) lebih rendah daripada LR tuned (0,4618). [Lengkapi dengan perbandingan terhadap IndoBERT]
-3. **Trade-off:** [Jelaskan trade-off performa vs kompleksitas vs waktu training]
-4. **Error Analysis:** Kesalahan paling sering terjadi pada kelas `Negatif` di `aspek_desain` dan `aspek_kenyamanan` (F1 Negatif baseline 0,2069 dan 0,2105), yang hanya memiliki 53 dan 63 sampel negatif pada data latih. [Tambahkan contoh prediksi salah]
-5. **Overfitting/Underfitting & Generalization Gap:** Pada baseline, skor CV (Macro F1 0,7044) dan test (0,7155) berdekatan, sehingga generalisasi stabil. [Lengkapi untuk model lain]
-6. **Kesesuaian Inductive Bias:** Asumsi linear dan independensi antar-aspek pada baseline cocok untuk aspek dengan kata kunci eksplisit (`aspek_bahan`, `aspek_ukuran`), tetapi kurang cocok untuk keluhan minoritas dan kalimat majemuk. [Lengkapi]
+1. **Model Terbaik:**
+   **Multi-Head IndoBERT** merupakan model terbaik berdasarkan evaluasi pada *test set* dengan **Macro F1 sebesar 0,7489**, **Accuracy 0,9221**, dan **Weighted F1 0,9208**. Representasi bahasa kontekstual dan arsitektur enam *head* memungkinkannya menangkap pola sentimen lintas aspek secara bersamaan, meskipun deteksi kelas `Negatif` (`0,4405`) masih menjadi tantangan.
+
+2. **Perbandingan dengan Baseline:**
+   LightGBM meningkatkan Macro F1 sebesar **+0,0023** (menjadi `0,7258`) dan Accuracy menjadi `0,9047` dibanding Baseline Tuned LR (`0,7235`), namun F1 Negatifnya turun ke `0,4143`. Sebaliknya, Multi-Head IndoBERT memberikan lonjakan Macro F1 sebesar **+0,0254** dibanding LR, meskipun LR Tuned tetap mencatat skor F1 Negatif tertinggi di antara ketiganya (`0,4498`).
+
+3. **Trade-off Performa, Kompleksitas, dan Waktu Training:**
+
+   * **Logistic Regression:** Paling efisien (*training* 16,6 detik; *inference* CPU 0,148 ms), ideal untuk penerapan dengan keterbatasan sumber daya.
+
+   * **LightGBM:** Membutuhkan waktu latih 62,2 detik dan *inference* 0,616 ms dengan kenaikan Macro F1 yang relatif tipis.
+
+   * **IndoBERT:** Membutuhkan sumber daya terbesar (*training* 414 detik; ukuran model \~497,9 MB; *inference* CPU 70,9 ms), namun sepadan saat prioritas utama adalah performa klasifikasi maksimal dan sumber daya komputasi tersedia.
+
+4. **Error Analysis:**
+
+   * Kesalahan utama terpusat pada kelas `Negatif` di aspek `desain` dan `kenyamanan` akibat minimnya data latih negatif (masing-masing hanya sekitar 53 dan 63 sampel).
+
+   * Model masih kesulitan memahami kalimat majemuk berkontras atau sindiran implisit, seperti *"sebenernya bagus cuma bahan kainnya ga sesuai ekspektasi"* (aktual `Negatif`, diprediksi `Netral`) dan *"pesen ukuran m tapi yang datang ukuran xl"* (aktual `Negatif`, diprediksi `Positif`).
+
+   * Sebanyak **1.032 dari 6.120 ulasan bersih** tidak membahas aspek apa pun tetapi seluruhnya dilabeli `Netral`, yang memicu bias prediksi model ke arah kelas `Netral`.
+
+5. **Overfitting/Underfitting dan Generalization Gap:**
+
+   * **Logistic Regression:** Cukup stabil dengan selisih kecil antara CV Macro F1 (`0,7070`) dan Test Macro F1 (`0,7235`).
+
+   * **LightGBM:** Mengalami penurunan tipis sebesar `0,0063` dari validasi (`0,7321`) ke test (`0,7258`).
+
+   * **IndoBERT:** Menunjukkan celah generalisasi sebesar `0,0173` (Val Macro F1 `0,7662` ke Test `0,7489`) disertai kenaikan *validation loss* setelah epoch ke-10, menandakan indikasi *overfitting* ringan yang berhasil diredam dengan *early stopping*.
+
+6. **Kesesuaian Inductive Bias:**
+
+   * **Logistic Regression:** Asumsi hubungan linear dan independensi fitur TF-IDF efektif menangkap kata kunci eksplisit seperti *"tipis"*, *"tebal"*, *"kebesaran"*, dan *"kekecilan"* pada aspek `bahan` dan `ukuran`, tetapi gagal membaca negasi dan struktur klausa.
+
+   * **LightGBM:** Mampu memodelkan pola non-linear dan keterkaitan antaraspek via `ClassifierChain`, namun tetap terbatas oleh representasi berbasis kata.
+
+   * **IndoBERT:** *Inductive bias* berbasis *transformer* paling sesuai mempelajari representasi kata berdasarkan konteks, meski performanya tetap dibatasi oleh kualitas anotasi, jumlah sampel minoritas, dan konfigurasi pelatihan.
 
 ### 7.5 Umpan Balik Lifecycle (Iterasi L → M → O)
 
-| Temuan dari Evaluasi [P] | Tahap yang Diperbaiki | Tindakan | Dampak pada Metrik |
-|--------------------------|-----------------------|----------|--------------------|
-| Recall/F1 kelas `Negatif` rendah pada baseline | [L] data / [O] optimasi | `class_weight='balanced'` dan tuning (`RandomizedSearchCV`) | Macro F1 uji 0,7155 → 0,7277; F1 Negatif 0,4408 → 0,4618 |
-| Model linear tidak membaca konteks dan interaksi non-linear | [M] desain | Ganti ke LightGBM `ClassifierChain` dan IndoBERT | Macro F1 LightGBM 0,7288; IndoBERT [isi dari test set] |
-| [temuan lain] | [ ... ] | [ ... ] | [ ... ] |
-
----
+| Temuan dari Evaluasi \[P\] | Tahap yang Diperbaiki | Tindakan | Dampak pada Metrik | 
+| ----- | ----- | ----- | ----- | 
+| F1 kelas `Negatif` rendah pada baseline | \[L\] Data / \[O\] Optimasi | Penerapan `class_weight='balanced'` dan tuning via `RandomizedSearchCV` | Macro F1 eksperimen awal naik `0,7155 → 0,7277`; F1 Negatif `0,4408 → 0,4618` *(hasil eksperimen sebelumnya)* | 
+| Model linear memiliki keterbatasan dalam mempelajari pola non-linear dan hubungan antaraspek | \[M\] Model Design | Mengembangkan model LightGBM dengan pendekatan `ClassifierChain` | Macro F1 evaluasi terbaru mencapai `0,7258` | 
+| Representasi TF-IDF memiliki keterbatasan dalam memahami konteks kalimat | \[M\] Model Design | Mengembangkan Multi-Head IndoBERT dengan enam *output head* | Macro F1 evaluasi terbaru mencapai `0,7489` | 
+| Performa kelas `Negatif` pada aspek `desain` dan `kenyamanan` masih rendah | \[L\] Data / \[O\] Optimasi | Mengidentifikasi kebutuhan penambahan data negatif dan perbaikan distribusi kelas | Menjadi rekomendasi pengembangan selanjutnya karena sampel negatif pada kedua aspek masih terbatas | 
+| *Validation loss* IndoBERT meningkat setelah mencapai nilai terbaik | \[O\] Optimasi | Menggunakan *early stopping* dan memilih *checkpoint* berdasarkan *validation Macro F1* | *Validation Macro F1* terbaik mencapai `0,7662` pada epoch ke-10 | 
 
 ## 8. CONCLUSION
 
 ### 8.1 Kesimpulan Utama
 
-**Model Terbaik:**  
-[Sebutkan model terbaik berdasarkan evaluasi]
+* **Model Terbaik:**
+  **Multi-Head IndoBERT** (`indobenchmark/indobert-base-p1`) merupakan model terbaik dalam proyek *Aspect-Based Sentiment Analysis* (ABSA) ini dengan capaian **Macro F1 sebesar 0,7489** pada *test set*.
 
-**Alasan:**  
-[Jelaskan mengapa model tersebut lebih unggul]
+* **Alasan:**
 
+  1. **Performa Keseluruhan Tertinggi:** Multi-Head IndoBERT mengungguli Logistic Regression dan LightGBM pada tiga metrik utama sekaligus: **Accuracy (0,9221)**, **Macro F1 (0,7489)**, dan **Weighted F1 (0,9208)**.
+
+  2. **Representasi Kontekstual & Arsitektur Multi-Head:** Penggunaan *pretrained* IndoBERT memungkinkan model memanfaatkan representasi bahasa Indonesia yang kontekstual, sementara arsitektur *multi-head* memungkinkan proses klasifikasi sentimen dilakukan secara bersamaan untuk enam aspek (`kualitas`, `bahan`, `ukuran`, `desain`, `warna`, dan `kenyamanan`).
+
+  3. **Keterbatasan pada Kelas Negatif:** IndoBERT masih memiliki keterbatasan dalam mengenali kelas `Negatif` (`0,4405`), sehingga model terbaik berdasarkan performa keseluruhan belum tentu menjadi model terbaik untuk mendeteksi keluhan pelanggan.
 **Pencapaian Goals:**  
 [Apakah goals di Section 3.3 tercapai? Model linear baseline maupun tuned (Macro F1 0,7155 dan 0,7277) belum mencapai target > 80%; lengkapi untuk model lain]
 
