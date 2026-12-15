@@ -15,8 +15,8 @@
 **Mata Kuliah:** Machine Learning / Pembelajaran Mesin  
 **Dosen Pengampu:** Gus Nanang Syaifuddiin, S.Kom., M.Kom.  
 **Tahun Akademik:** 2026/2027  
-**Link GitHub Repository:** [Nanti diisi URL Repository]  
-**Link Video Pembahasan:** [Nanti diisi URL Video]  
+**Link GitHub Repository:** [Github](https://github.com/kevin2005-ux/uas-ml-absa-ecommerce)  
+**Link Video Pembahasan:** [Video](https://drive.google.com/drive/folders/1Zggia78jFe9ovYM8VMsmgPLLNlzz152-?hl=id)  
 **SDG yang Dipilih:** SDG 8 – Decent Work & Economic Growth  
 **Target SDG yang Relevan:** Target 8.2 – Achieve higher levels of economic productivity through diversification, technological upgrading and innovation, including through a focus on high-value added and labour-intensive sectors
 
