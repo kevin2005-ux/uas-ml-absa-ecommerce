@@ -753,11 +753,11 @@ Early stopping terpicu di epoch 13 (Val Macro F1 tidak membaik 3 epoch berturut-
  
 **Visualisasi (WAJIB):**
  
-![Training & Validation Loss dan metrik validasi Exp-1](docs/img/training_curves_best.png)
+![Training & Validation Loss dan metrik validasi Exp-1](img/training_curves_best.png)
  
-![Kurva seluruh eksperimen](docs/img/training_curves_all.png)
+![Kurva seluruh eksperimen](img/training_curves_all.png)
  
-![Perbandingan Val Macro F1 antar-eksperimen](docs/img/val_macro_f1_comparison.png)
+![Perbandingan Val Macro F1 antar-eksperimen](img/val_macro_f1_comparison.png)
  
 **Analisis Training:**
 - Apakah model mengalami overfitting? Ya, terlihat pada loss. Val Loss terendah di epoch 4 (0,2277), lalu naik menjadi 0,3447 di epoch 13 (naik sekitar 51%) sementara Train Loss turun ke 0,0066. Namun Val Accuracy (0,92 sampai 0,93) dan Val Macro F1 tidak ikut turun. Kenaikan loss di sini lebih mencerminkan prediksi yang makin yakin, termasuk saat salah (*overconfident*), bukan penurunan ketepatan label. Pada test set, loss model ini 0,3205, lebih tinggi dari 0,2200 pada run awal 3 epoch, padahal Accuracy-nya hampir sama (0,9221 dibanding 0,9231).
@@ -833,7 +833,7 @@ Baseline Tuned (Logistic Regression):
 
 **Confusion Matrix / Visualization:**
 
-![Confusion Matrix Baseline Tuned Logistic Regression](./docs/img/confusion_matrix_baseline_tuned_lr.png)
+![Confusion Matrix Baseline Tuned Logistic Regression](img/confusion_matrix_baseline_tuned_lr.png)
 
 *Memperlihatkan perbandingan antara label aktual dan prediksi Logistic Regression pada masing-masing aspek (cukup baik mengenali ulasan `Netral`, tetapi masih kesulitan mengidentifikasi ulasan `Negatif`).*
 
@@ -854,11 +854,11 @@ LightGBM ClassifierChain:
 
 **Confusion Matrix / Visualization:**
 
-![Confusion Matrix LightGBM ClassifierChain](./docs/img/confusion_matrix_lightgbm_classifierchain.png)
+![Confusion Matrix LightGBM ClassifierChain](img/confusion_matrix_lightgbm_classifierchain.png)
 
 **Feature Importance:**
 
-![Feature Importance LightGBM](./docs/img/feature_importance.png)
+![Feature Importance LightGBM](img/feature_importance.png)
 
 *Mengidentifikasi fitur atau kata yang berkontribusi dalam proses prediksi pada masing-masing aspek (seperti kata terkait kualitas, bahan, ukuran, desain, warna, dan kenyamanan). Nilai feature importance menunjukkan kontribusi fitur dalam prediksi dan tidak selalu bermakna hubungan sebab-akibat.*
 
@@ -879,7 +879,7 @@ Multi-Head IndoBERT:
 
 **Confusion Matrix / Visualization:**
 
-![Confusion Matrix Multi-Head IndoBERT](./docs/img/confusion_matrix_multi_head_indobert.png)
+![Confusion Matrix Multi-Head IndoBERT](img/confusion_matrix_multi_head_indobert.png)
 
 **Training History:**
 
@@ -912,13 +912,13 @@ Multi-Head IndoBERT:
 **Visualisasi Perbandingan:**
 
 * **Perbandingan Metrik Evaluasi:**
-  ![Perbandingan Metrik Evaluasi](./docs/img/comparison_metrics.png)
+  ![Perbandingan Metrik Evaluasi](img/comparison_metrics.png)
 
 * **Perbandingan Performa per Aspek:**
-  ![Perbandingan Performa per Aspek](./docs/img/comparison_per_aspect.png)
+  ![Perbandingan Performa per Aspek](img/comparison_per_aspect.png)
 
 * **Perbandingan Waktu Training & Inference:**
-  ![Perbandingan Waktu Training dan Inference](./docs/img/comparison_time.png)
+  ![Perbandingan Waktu Training dan Inference](img/comparison_time.png)
 
 ### 7.4 Analisis Hasil
 
